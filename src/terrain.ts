@@ -1,9 +1,9 @@
 import * as T from 'three/webgpu'
 import R from '@dimforge/rapier3d-compat'
-import { color, dot, mix as blend, normalWorldGeometry, positionWorld, smoothstep, vec2, vec3, vertexColor } from 'three/tsl'
 import { matte, mix, noise, paint, random, Shapes, smooth, tau } from './geometry'
-import { cloudLight, sample, sun } from './weather'
-import { tint, wildHeight } from './biomes'
+import { dojoSite } from './contracts'
+import { carve, gates, lay, raster, route, soften, wildHeight } from './biomes'
+import { ground as blank, groundGeometry, groundMaterials, paintGround } from './soil'
 import { streaming } from './streaming'
 export { region } from './biomes'
 
@@ -84,27 +84,51 @@ function elevation(x:number,z:number) {
   return mix(ridge,channel,length)
 }
 
+// Das Windhaus steht auf einer ebenen Stufe über dem Dorf.
+const yard=17
+const court=(x:number,z:number)=>Math.hypot(Math.max(0,Math.abs(x-dojoSite.x)-13.4),Math.max(0,Math.abs(z-dojoSite.z)-13.4))
+function settled(x:number,z:number) {
+  const market=(1-smooth(Math.abs(x-2),22,36))*(1-smooth(Math.abs(z-45),11,18))
+  const y=mix(elevation(x,z),10+(z-40)*.125,market),d=court(x,z)
+  return d<17?mix(yard,y,smooth(d,.4,17)):y
+}
+
+/** Wege vom Dorf zu den vier Toren des Passes und zum Windhaus. */
+const passes:[number,number][][]=[
+  [[-18,48],[-36,49],[-52,41],[-66,30],[-80,20],[-100,14],[-118,8],[-136,0],[-156,-6],[-175,-14],[-192,-12]],
+  [[17,48],[24,45],[32,44],[44,33],[56,25],[72,20],[86,17],[100,28],[112,34],[126,40],[140,43],[146,32],[156,25],[170,31],[180,24],[192,20]],
+  [[7,61],[4,70],[-2,80],[-4,95],[-5,110],[-13,122],[-15,133],[-8,146],[-2,155],[-4,172],[-8,192]],
+  [[-13,-65],[-12,-80],[-12,-100],[-8,-118],[-8,-140],[-11,-155],[-10,-175],[-4,-192]]
+]
+passes.forEach((line,i)=>{
+  const [ax,az]=line[0],[bx,bz]=gates[i]
+  lay(soften(line,2),settled,{x:ax,z:az,y:settled(ax,az),r:1},{x:bx,z:bz,y:wildHeight(bx,bz),r:1},.34,()=>.8)
+})
+const approach:[number,number][]=[[6.5,58],[12,61.3],[22,61],[29,59.4],[34.5,59.6],[36,62.4]]
+lay(soften(approach,2),settled,{x:6.5,z:58,y:settled(6.5,58),r:1},{x:36,z:62.4,y:yard,r:1.4},.34,()=>.8)
+
 for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
   const x=i-edge,z=j-edge,d=Math.max(Math.abs(x),Math.abs(z))
-  let y=elevation(x,z)
-  const market=(1-smooth(Math.abs(x-2),22,36))*(1-smooth(Math.abs(z-45),11,18))
-  y=mix(y,10+(z-40)*.125,market)
+  let y=settled(x,z)
+  if(court(x,z)>0) y=carve(x,z,y)
   if(d>165) y=mix(y,wildHeight(x,z),smooth(d,165,edge))
   heights[i+j*size]=y
 }
-// Alle Außenkanten folgen dem Viermeterraster der ersten Reisekacheln.
-for(let i=0;i<size-1;i+=4) for(const stride of [1,size]) for(const side of [0,size-1]){
-  const k=i*stride+side*(stride===1?size:1)
-  for(let j=1;j<4;j++) heights[k+j*stride]=mix(heights[k],heights[k+4*stride],j/4)
+// Die Außenkanten übernehmen das Raster der ersten Reisekacheln, Zwischenpunkte liegen auf der Verbindungslinie.
+for(const side of [-edge,edge]) for(const across of [false,true]){
+  const at=(v:number)=>across?raster(v/2,side/2):raster(side/2,v/2)
+  for(let v=-edge;v<=edge;v++){
+    const y=v&1?(at(v-1)+at(v+1))/2:at(v)
+    heights[across?v+edge+(side+edge)*size:side+edge+(v+edge)*size]=y
+  }
 }
 
-// Identische Dreiecksdiagonale in der Darstellung und im Rapier-Trimesh.
+// Identische Dreiecksdiagonale in der Darstellung und in Rapier.
 export function ground(x:number,z:number) {
   if(Math.max(Math.abs(x),Math.abs(z))>edge){
-    const i=Math.floor(x/4)*4,j=Math.floor(z/4)*4,a=(x-i)/4,b=(z-j)/4
-    const east=wildHeight(i+4,j),south=wildHeight(i,j+4)
-    return a+b<1?wildHeight(i,j)*(1-a-b)+east*a+south*b:
-      east*(1-b)+south*(1-a)+wildHeight(i+4,j+4)*(a+b-1)
+    const i=Math.floor(x/2),j=Math.floor(z/2),a=x/2-i,b=z/2-j
+    const east=raster(i+1,j),south=raster(i,j+1)
+    return a+b<1?raster(i,j)*(1-a-b)+east*a+south*b:east*(1-b)+south*(1-a)+raster(i+1,j+1)*(a+b-1)
   }
   const u=x+edge,v=z+edge
   const i=Math.min(size-2,Math.floor(u)),j=Math.min(size-2,Math.floor(v)),k=i+j*size,a=u-i,b=v-j
@@ -120,66 +144,26 @@ export function trail(x:number,z:number) {
   const road=Math.abs(x-avenue(z))+Math.max(0,Math.abs(z+30)-106)
   const plaza=Math.max(Math.abs(x-2)-4.1,Math.abs(z-40)-4)
   const lane=Math.abs(z-48)+Math.max(0,Math.abs(x-2)-20)
-  return Math.min(pass,road,plaza,lane) - .6*noise(x*1.4,z*1.4)
-}
-
-const p=positionWorld
-const slope=normalWorldGeometry.y.abs()
-const stoneUV=vec2(p.x.sub(p.z.mul(.68)).add(p.y.mul(.37)),p.y.add(p.z.mul(.34)).sub(p.x.mul(.24)))
-const fault=sample(stoneUV.mul(vec2(.023,.011)))
-const strata=sample(stoneUV.mul(vec2(.081,.056)).add(fault.r.mul(.07)))
-const fracture=fault.g.mul(.67).add(strata.g.mul(.33))
-
-function groundMaterial() {
-  const mat=new T.MeshLambertNodeMaterial()
-  const grass=sample(p.xz.mul(.065)),sand=sample(p.xz.mul(.64))
-  const gravel=sample(p.xz.mul(1.87))
-  const soil=vertexColor().rgb.mul(grass.r.mul(.82).add(.58))
-    .mul(sand.g.mul(.51).add(.71)).mul(gravel.r.mul(.44).add(.79))
-  // Steile Flanken aus drei Achsen abtasten, damit die Textur am Grat nicht streckt.
-  const n=normalWorldGeometry.abs().pow(4)
-  const weights=n.div(n.x.add(n.y).add(n.z))
-  const rockSpace=p.mul(vec3(.107,.072,.096)).add(strata.g.mul(.038)).add(fault.r.mul(.083))
-  const fissures=sample(rockSpace.yz).rg.mul(weights.x).add(sample(rockSpace.xz).rg.mul(weights.y))
-    .add(sample(rockSpace.xy).rg.mul(weights.z))
-  const bands=fracture.mul(.35).add(fissures.g.mul(.65))
-  const rock=blend(color(0x21293d),color(0xa5989c),smoothstep(.31,.81,bands))
-    .mul(fissures.r.mul(.44).add(.85))
-  const r=p.xz.sub(vec2(1,40)).length()
-  const coursing=p.xz.mul(vec2(1.52,2.36)).add(gravel.gb.mul(.081))
-  const seam=coursing.add(vec2(coursing.y.floor().mul(.5),0)).fract().sub(.5).abs()
-  const mortar=smoothstep(.42,.5,seam.x.max(seam.y)).mul(.48)
-  const paving=blend(soil,color(0xc99469).mul(sand.r.add(.46)).mul(mortar.oneMinus()),smoothstep(4,6,r).oneMinus().mul(.84))
-  const scree=blend(rock,paving,smoothstep(.51,.86,slope.add(grass.r.sub(.5).mul(.31))))
-  const exposed=smoothstep(-.19,.36,dot(normalWorldGeometry,sun).add(strata.r.sub(.5).mul(.36)))
-  const high=smoothstep(27,64,p.y)
-  const ridge=blend(vec3(.64,.82,1.16),vec3(1.24,1.04,.87),exposed)
-  const snow=smoothstep(72,80,p.y.add(slope.mul(19)).add(bands.mul(14)).sub(fissures.r.mul(18)))
-  const frost=blend(color(0x97bde9),color(0xfff3ed),exposed).mul(fissures.r.mul(.27).add(.89))
-  const wet=smoothstep(.08,.59,p.y.add(sand.r.mul(.19))).oneMinus()
-  const stone=scree.mul(blend(vec3(1),ridge,high)).mul(blend(vec3(1),vec3(.42,.7,.81),wet))
-  mat.colorNode=blend(stone,frost,snow).mul(cloudLight)
-  return mat
+  return Math.min(pass,road,plaza,lane,route(x,z).d-.7,court(x,z)-.6) - .6*noise(x*1.4,z*1.4)
 }
 
 export function terrain(scene:T.Scene,world:R.World) {
-  const land = new Shapes(), pebbles = new Shapes(), rng=random(33)
-  for (let j=0;j<size;j++) for (let i=0;i<size;i++) {
-    const k = i+j*size, x=i-edge,z=j-edge,y=heights[k]
-    const grade = Math.hypot(ground(x+.5,z)-ground(x-.5,z),ground(x,z+.5)-ground(x,z-.5))
-    const f = noise(x*.18,z*.18)*.66 + rng()*.34
-    const grass = paint(0x3e793f,0xc8d763,f)
-    const straw=paint(0xb47718,0xffce52,f)
-    grass.lerp(straw,Math.max(goldfield(x,z),.52*(1-smooth(Math.hypot(x,z-39),12,34))))
-    const stone = paint(0x354760,0x7e8179,f)
-    const dirt = paint(0xb98865,0xf5d69a,f)
-    const c = paint(grass,stone,smooth(grade,.65,1.47))
-    c.lerp(dirt, (1-smooth(trail(x,z),.77,1.85))*Math.max(smooth(Math.abs(z),17,20),goldfield(x,z)))
-    c.lerp(new T.Color(0xbdc98d),1-smooth(y,0,1.8))
-    const d=Math.max(Math.abs(x),Math.abs(z))
-    if(d>165) c.lerp(tint(grass,x,z),smooth(d,165,edge))
-    land.point([x,y,z],c)
-    if (j<size-1 && i<size-1) land.indices.push(k,k+size,k+1,k+1,k+size,k+size+1)
+  const land=blank(size*size),pebbles=new Shapes(),rng=random(33)
+  const index=new Uint32Array((size-1)**2*6),slope=new T.Vector3()
+  for(let j=0,q=0;j<size;j++) for(let i=0;i<size;i++) {
+    const k=i+j*size,x=i-edge,z=j-edge,y=heights[k],d=Math.max(Math.abs(x),Math.abs(z))
+    const e=d>edge-3?2:1
+    slope.set((ground(x-e,z)-ground(x+e,z))/(2*e),1,(ground(x,z-e)-ground(x,z+e))/(2*e)).normalize()
+    land.position.set([x,y,z],k*3)
+    slope.toArray(land.normal,k*3)
+    const way=1-(trail(x,z)-.2)/3.4
+    paintGround(land,k,x,z,y,slope.y,1-smooth(d,158,edge),way*Math.max(smooth(Math.abs(z),17,20),goldfield(x,z)),1-smooth(y,.1,1.1))
+    // Stroh auf den Goldfeldern, Sand am Seeufer.
+    const straw=Math.max(goldfield(x,z),.46*(1-smooth(Math.hypot(x,z-39),12,34)))*(1-smooth(d,150,170))
+    const c=paint(0xb07a1e,0xffd25c,noise(x*.18,z*.18)),shore=(1-smooth(y,.4,2))*.8
+    const out=land.color,m=k*3
+    out[m]=mix(mix(out[m],c.r,straw),.50,shore);out[m+1]=mix(mix(out[m+1],c.g,straw),.56,shore);out[m+2]=mix(mix(out[m+2],c.b,straw),.27,shore)
+    if(j<size-1 && i<size-1){index.set([k,k+size,k+1,k+1,k+size,k+size+1],q);q+=6}
   }
   for (let i=0;i<1400;i++) {
     const z=(i%2?1:-1)*(21+rng()*48), x=path(z)+(rng()-.5)*4.7
@@ -192,9 +176,13 @@ export function terrain(scene:T.Scene,world:R.World) {
     for (let j=0;j<6;j++) pebbles.tri([x,ground(x,z)+.04,z],corner(j*tau/6),corner((j+1)*tau/6),c)
   }
   pebbles.mesh(scene,matte,false).receiveShadow=true
-  const material=groundMaterial()
-  const mesh=land.mesh(scene,material,false)
+  const materials=groundMaterials()
+  const mesh=new T.Mesh(groundGeometry(land,index),materials.near)
   mesh.receiveShadow=true
-  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(land.vertices),new Uint32Array(land.indices),R.TriMeshFlags.FIX_INTERNAL_EDGES))
-  return streaming(scene,world,material,edge,ground)
+  scene.add(mesh)
+  // Rapier erwartet die Höhen spaltenweise; seine Teilung entspricht genau unserer Diagonale.
+  const columns=new Float32Array(size*size)
+  for(let i=0;i<size;i++) for(let j=0;j<size;j++) columns[i*size+j]=heights[i+j*size]
+  world.createCollider(R.ColliderDesc.heightfield(size-1,size-1,columns,{x:edge*2,y:1,z:edge*2},R.HeightFieldFlags.FIX_INTERNAL_EDGES))
+  return streaming(scene,world,materials,edge,ground)
 }

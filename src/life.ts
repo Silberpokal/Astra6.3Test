@@ -5,7 +5,7 @@ import { gust, traveler } from './weather'
 import type { Canopy } from './garden'
 import { village } from './village'
 import { hamlets, inHamlet } from './hamlets'
-import { biome, sanctuary } from './biomes'
+import { biome, kin, sanctuary } from './biomes'
 
 function wildlife(scene:T.Scene){
   const hare=new Shapes(),fox=new Shapes()
@@ -230,7 +230,7 @@ function petals(scene:T.Scene) {
     const distance=Math.max(Math.abs(pos.x),Math.abs(pos.z))
     const home=distance<165
     drift.count=Math.round(2200-1910*smooth(distance,112,165))
-    material.color.setHex(home?0xffffff:[0xaaef46,0xff6d19,0xffebc1,0xa8e5ff,0xc6a1ff,0xfabd22][biome(pos.x,pos.z)])
+    material.color.setHex(home?0xffffff:[0xaaef46,0xff6d19,0xffebc1,0xa8e5ff,0xc6a1ff,0xfabd22][kin(biome(pos.x,pos.z))])
     for(let i=0;i<drift.count;i++){
       const f=flakes[i],a=t*1.72+f.phase
       f.x-=62*Math.round((f.x-pos.x)/62)

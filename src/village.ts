@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { matte, Shapes, smooth, tau, type Point } from './geometry'
 import { floor } from './terrain'
+import { veil } from './veil'
 import { traveler } from './weather'
 import { hamlets } from './hamlets'
 import { artisan, hamletMotion, workpiece } from './hamletBuildings'
@@ -175,8 +176,11 @@ function workshopAir(scene:T.Scene){
 export function village(scene:T.Scene){
   const people=inhabitants(),move=hamletMotion(scene),air=workshopAir(scene)
   const batches:T.InstancedMesh[]=[]
+  // Eigenes Material, damit niemand riesig vor der Kamera steht.
+  const folk=matte.clone()
+  folk.maskNode=veil
   function batch(g:T.BufferGeometry,n:number){
-    const mesh=new T.InstancedMesh(g,matte,n)
+    const mesh=new T.InstancedMesh(g,folk,n)
     mesh.count=0
     mesh.frustumCulled=false
     mesh.castShadow=mesh.receiveShadow=true

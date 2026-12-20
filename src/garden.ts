@@ -1,158 +1,79 @@
 import * as T from 'three/webgpu'
-import { cameraPosition, dot, instanceColor, mix, normalWorldGeometry, positionGeometry, positionLocal, positionWorld, sin, smoothstep, vec2, vec3, vertexColor } from 'three/tsl'
+import { mix, normalWorldGeometry, positionLocal, positionWorld, sin, smoothstep, vec3, vertexColor } from 'three/tsl'
 import R from '@dimforge/rapier3d-compat'
 import { biome, sanctuary } from './biomes'
 import { grassTints, herbs, meadow, tuft } from './flora'
-import { noise, paint, random, Shapes, tau, type Point } from './geometry'
+import { noise, paint, random, Shapes, tau } from './geometry'
 import { inHamlet } from './hamlets'
 import { avenue, cascades, cottages, edge, goldfield, ground, river, trail } from './terrain'
-import { clock, cloudLight, gust, sample, sun, traveler, windAt } from './weather'
+import { homely, reach, type Growth } from './trees'
+import { autumn } from './trees/heimat'
+import { clock, cloudLight, sample, windAt } from './weather'
 
-function instances(scene:T.Scene,model:Shapes,locations:T.Matrix4[],material:T.Material,shadow=true) {
-  const mesh=new T.InstancedMesh(model.geometry(),material,locations.length)
-  locations.forEach((m,i)=>mesh.setMatrixAt(i,m))
-  mesh.receiveShadow=true
-  mesh.castShadow=shadow
-  scene.add(mesh)
-  return mesh
-}
+/** Standort eines Baums: Größe, Höhe und Drehung. */
+type Spot={x:number,y:number,z:number,s:number,h:number,turn:number}
+/** Überspringt Zufallszahlen der früheren Modelle, damit jeder Baum an seiner Stelle bleibt. */
+const skip=(rng:()=>number,n:number)=>{for(let i=0;i<n;i++) rng()}
 
-// Im schmalen Sichtkorridor zum Sattel sollen nur einzelne Blätter, keine ganzen Kronen stehen.
-const sight=traveler.add(vec3(0,1,0)).sub(cameraPosition)
-const along=dot(positionWorld.sub(cameraPosition),sight).div(dot(sight,sight).max(.01)).saturate()
-const clearance=positionWorld.sub(cameraPosition.add(sight.mul(along))).length()
-const crownMask=clearance.greaterThan(gust.mul(.32).add(.63).add(along.oneMinus().mul(.55)))
-const mapleWind=windAt(positionLocal).mul(.11).add(sin(clock.mul(12).add(positionLocal.x.mul(2.3)).sub(positionLocal.z)).mul(.026))
-const toCanopy=positionLocal.sub(traveler)
-const blast=smoothstep(0,1,toCanopy.length().div(gust.mul(1.37))).oneMinus()
-const maplePosition=positionLocal.add(vec3(mapleWind,mapleWind.mul(.36),mapleWind.mul(.47)).mul(positionGeometry.y.add(.83)))
-  .add(toCanopy.mul(blast).mul(.42))
-
-function foliage(strength:number) {
-  const material=new T.MeshLambertNodeMaterial({vertexColors:true,side:T.DoubleSide})
-  const p=positionLocal
-  const wind=windAt(p)
-  const tip=positionGeometry.y.max(0)
-  const delta=p.sub(traveler)
-  const influence=smoothstep(0,1,delta.length().div(gust)).oneMinus()
-  const flex=tip.add(.63)
-  const sway=wind.mul(strength).mul(flex).mul(influence.mul(2).add(1))
-  material.positionNode=p.add(vec3(sway,sway.mul(.25),sway.mul(.48)))
-  material.maskNode=crownMask
-  const backlit=dot(positionWorld.sub(cameraPosition).normalize(),sun).saturate().pow(4)
-  material.emissiveNode=vertexColor().rgb.mul(vec3(1,.72,.29)).mul(backlit.mul(.31).add(.056))
-  material.colorNode=vec3(cloudLight)
-  return material
-}
-
-function crownSpray(scene:T.Scene,crowns:T.Matrix4[],autumn?:T.Color[]) {
-  const rng=random(55)
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=256
-  const brush=canvas.getContext('2d')!
-  for(let i=0;i<(autumn?108:73);i++){
-    const a=i*2.4,r=101*Math.sqrt(rng())
-    brush.save()
-    brush.translate(128+Math.cos(a)*r,128+Math.sin(a)*r)
-    brush.rotate(rng()*tau)
-    const size=5+rng()*12
-    if(autumn) {
-      brush.fillStyle=['#fff9cb','#faa240','#ffe698','#fff2bb'][i%4]
-      brush.beginPath()
-      for(let j=0;j<14;j++) {
-        const ang=tau*j/14,r=size*(j%2===0?1:.34)
-        brush.lineTo(r*Math.sin(ang),r*Math.cos(ang))
-      }
-      brush.fill()
-      brush.restore()
-      continue
+/** Alle Bäume einer Art: um Nami die feine Fassung mit Schatten, dahinter die einfache. */
+function stand(scene:T.Scene,kind:Growth,spots:readonly Spot[]) {
+  const obj=new T.Object3D(),total=Math.max(1,spots.length)
+  const trees=spots.map(({x,y,z,s,h,turn})=>{
+    const shade=noise(x*1.7,z*1.7),hue=noise(z*2.3+40,x*2.3),tone=.8+shade*.38
+    obj.position.set(x,y,z)
+    obj.rotation.set((shade-.5)*.06,turn,(hue-.5)*.06)
+    obj.scale.set(s,h,s)
+    obj.updateMatrix()
+    return {x,z,matrix:obj.matrix.clone(),tint:new T.Color((.92+hue*.16)*tone,.98*tone,(1.06-hue*.16)*tone)}
+  })
+  const meshes=[kind.geometry,kind.far??kind.geometry].map((geometry,i)=>{
+    const mesh=new T.InstancedMesh(geometry,kind.material,total)
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(total*3),3).setUsage(T.DynamicDrawUsage)
+    mesh.receiveShadow=true
+    mesh.castShadow=i===0
+    mesh.name=`${kind.name} ${i?'fern':'nah'}`
+    scene.add(mesh)
+    return mesh
+  })
+  return (x:number,z:number,near:number)=>{
+    const count=[0,0]
+    for(const tree of trees){
+      const d=Math.hypot(tree.x-x,tree.z-z)
+      if(d>reach.value) continue
+      const k=d<near?0:1
+      meshes[k].setMatrixAt(count[k],tree.matrix)
+      meshes[k].setColorAt(count[k]++,tree.tint)
     }
-    brush.fillStyle=['#ffc9df','#faf0df','#ffb1c3','#ffedf3','#fff7f6'][i%5]
-    for(let j=0;j<5;j++){
-      brush.rotate(tau/5)
-      brush.beginPath()
-      brush.moveTo(0,0)
-      brush.bezierCurveTo(-.71*size,-.23*size,-.57*size,-size,-.18*size,-size)
-      brush.lineTo(0,-size*.84)
-      brush.lineTo(.16*size,-size)
-      brush.bezierCurveTo(.59*size,-size,.63*size,-.21*size,0,0)
-      brush.fill()
-    }
-    brush.fillStyle='#ed6c86'
-    brush.beginPath();brush.arc(0,0,size*.29,0,tau);brush.fill()
-    brush.fillStyle='#ffe283'
-    brush.fillRect(-1.8,-1.8,3.6,3.6)
-    brush.restore()
+    meshes.forEach((mesh,k)=>{
+      mesh.count=count[k]
+      mesh.visible=count[k]>0
+      mesh.instanceMatrix.needsUpdate=true
+      mesh.instanceColor!.needsUpdate=true
+      if(count[k]) mesh.computeBoundingSphere()
+    })
   }
-  const flowers=new T.CanvasTexture(canvas)
-  flowers.colorSpace=T.SRGBColorSpace
-  const material=foliage(autumn ? .149 : .106)
-  material.colorNode=null
-  material.map=flowers
-  material.alphaTest=.36
-  if(autumn) {
-    material.positionNode=maplePosition.add(vec3(0,windAt(positionLocal).mul(.069),0))
-    material.emissiveNode=instanceColor.mul(vec3(1,.65,.23)).mul(.23)
-  }
-  const branch=new Shapes(),uv:number[]=[]
-  const sprays=autumn?30:58
-  for(let i=0;i<sprays;i++){
-    const a=i*2.4,y=(i+.5)*2/sprays-1,r=Math.sqrt(1-y*y)
-    const u=Math.cos(a),v=Math.sin(a),s=(autumn ? .32 : .17)+rng()*.16
-    const point=(h:number,w:number):Point=>[
-      u*(r*.81-h*y*s)+v*w*s,y*.52+r*h*s+rng()*.16,v*(r*.81-h*y*s)-u*w*s
-    ]
-    const c=autumn?paint(0xe0996a,0xfffcea,y*.54+.55):paint(0xed679b,0xffeffe,y*.45+rng()*.48+.39)
-    branch.quad(point(-1,-1),point(-1,1),point(1,1),point(1,-1),c)
-    uv.push(0,0,1,0,1,1,0,1)
-  }
-  const spray=instances(scene,branch,crowns,material,false)
-  autumn?.forEach((c,i)=>spray.setColorAt(i,c))
-  spray.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
-  spray.layers.set(1)
 }
 
 export type Canopy={center:T.Vector3,radius:number,tint:number}
 
-function maples(scene:T.Scene,world:R.World,wood:Shapes) {
-  const rng=random(617)
-  const leafage=new Shapes(),groups:T.Matrix4[]=[],tints:T.Color[]=[],canopies:Canopy[]=[]
-  const palette=[0xe3260a,0xab1404,0xff7a08,0xe34106,0xffab08,0x9db439]
-  for(let i=0;i<9;i++){
-    const a=i*2.4,r=i/12
-    leafage.lump(r*Math.cos(a),.1-.24*r,r*Math.sin(a),.48-r*.24,.34-r*.17,.48-r*.21,
-      paint(0xfff4ce,0x98422b,r),a)
-  }
-  for(let i=0;i<48;i++){
-    const a=i*2.4,r=Math.sqrt(rng()),x=Math.cos(a)*r,z=Math.sin(a)*r
-    const y=.29-r*.54+rng()*.42,w=.052+rng()*.085
-    const c=paint(0xce5830,0xfff4de,.38+y+rng()*.43)
-    leafage.tri([x-w,y,z],[x,y+w,z-w],[x+w,y-.06,z+w],c)
-    leafage.tri([x,y,z-w],[x+w,y+.07,z],[x-.06,y,z+w],c)
-  }
-  function maple(x:number,z:number,s:number,tint:number) {
-    const y=ground(x,z),twist=rng()*tau
-    const at=(a:number,d:number,h:number):Point=>[x+Math.cos(a)*d*s,y+h*s,z+Math.sin(a)*d*s]
-    const fork=at(twist,.38,2.14)
-    wood.rod(at(twist,0,-.48),fork,s*.32,s*.21,0x45231f)
-    for(let i=0;i<7;i++){
-      const a=twist+i*2.4,r=.39+i*.36,h=5.9-i*.41+rng()*.56
-      const elbow=at(a,r*.75,h-.78)
-      wood.rod(fork,elbow,.16*s,.088*s,0x512424,6)
-      for(const sign of [-1,1]){
-        const tip=at(a+sign*.36,r+.46,h)
-        wood.rod(elbow,tip,s*.1,s*.025,0x642922,5)
-        groups.push(new T.Matrix4().makeRotationY(a).scale(new T.Vector3(1.76*s,1.42*s,1.56*s)).setPosition(...tip))
-        tints.push(paint(tint,0xffad19,rng()**2*.24))
-      }
-    }
-    canopies.push({center:new T.Vector3(x,y+4.55*s,z),radius:s*4.06,tint})
+/** Standorte der Ahorne, je Herbstton eine Liste. */
+function maples(world:R.World) {
+  const rng=random(617),canopies:Canopy[]=[],spots:Spot[][]=autumn.map(()=>[])
+  skip(rng,192)
+  function maple(x:number,z:number,s:number,tone:number) {
+    const turn=rng()*tau
+    skip(rng,21)
+    if(trail(x,z)<4) return
+    const y=ground(x,z)
+    spots[tone].push({x,y,z,s,h:s,turn})
+    canopies.push({center:new T.Vector3(x,y+4.55*s,z),radius:s*4.06,tint:autumn[tone]})
     world.createCollider(R.ColliderDesc.cylinder(s*1.21,s*.31).setTranslation(x,y+s,z))
   }
   for(const [i,[x,z,s]] of [[-16,35,1.3],[11,31,.85],[23,28,1.21],[-26,24,.96],[16,-33,.83],[-41,-14,1.46],
     [92,22,1.14],[105,17,.97],[88,6,.92],[99,1,1.11],[80,-7,1.32],[93,-16,1.21],[76,-26,1.28],
     [83,-31,1.06],[73,-41,.92],[82,-47,1.17],[73,-56,1.25],[84,-63,1.14]].entries()){
-    maple(x,z,s,palette[i%5])
+    maple(x,z,s,i%5)
   }
   for(let i=0;i<400;i++){
     const z=rng()*257-143,x=rng()*148+8,y=ground(x,z)
@@ -162,18 +83,9 @@ function maples(scene:T.Scene,world:R.World,wood:Shapes) {
       (x<50 && z>-53 && z<50) || cottages.some(([a,b])=>Math.hypot(x-a,z-b)<8) ||
       canopies.some(c=>Math.hypot(x-c.center.x,z-c.center.z)<(grove?5.7:10)) ||
       (!grove && noise(x*.045,z*.045)<.48)) continue
-    maple(x,z,.67+rng()*.76,palette[Math.floor(rng()*palette.length)])
+    maple(x,z,.67+rng()*.76,Math.floor(rng()*autumn.length))
   }
-  const leaves=new T.MeshLambertNodeMaterial({vertexColors:true,side:T.DoubleSide})
-  leaves.positionNode=maplePosition
-  leaves.maskNode=clearance.greaterThan(3.7)
-  leaves.colorNode=vec3(sample(positionWorld.xz.add(positionWorld.y.mul(.66)).mul(.45)).g.mul(.87).add(.61))
-  const light=dot(positionWorld.sub(cameraPosition).normalize(),sun).saturate().pow(3)
-  leaves.emissiveNode=instanceColor.mul(vec3(1,.52,.12)).mul(light.mul(.21).add(.024)).mul(vertexColor().r)
-  const trees=instances(scene,leafage,groups,leaves)
-  tints.forEach((c,i)=>trees.setColorAt(i,c))
-  crownSpray(scene,groups,tints)
-  return canopies
+  return {canopies,spots}
 }
 
 function goldenGrass(scene:T.Scene) {
@@ -236,9 +148,9 @@ function habitat(x:number,z:number,y:number) {
       (Math.abs(x+12)<1.9 && Math.abs(z-50)<1.22) || (Math.abs(x-19)<1.9 && Math.abs(z-45)<1.22)) return -1
   }
   if(cottages.some(([u,v])=>Math.abs(x-u)<3.9 && Math.abs(z-v)<3.7)) return -1
-  if(y<1.65) return 7
+  if(y<1.65) return 11
   if(goldfield(x,z)>.38) return 5
-  return y>27 || (z<-51 && Math.abs(x-river(z))<26)?0:6
+  return y>27 || (z<-51 && Math.abs(x-river(z))<26)?0:10
 }
 
 function grassland(scene:T.Scene) {
@@ -310,58 +222,18 @@ function gorgeBanks(scene:T.Scene,world:R.World,stones:Shapes) {
 }
 
 export function garden(scene:T.Scene,world:R.World) {
-  const rng=random(735)
-  function place(x:number,y:number,z:number,s:number,h=s) {
-    return new T.Matrix4().makeRotationY(rng()*tau).scale(new T.Vector3(s,h,s)).setPosition(x,y,z)
-  }
-  const stems=new Shapes(), bloom=new Shapes(), cedar=new Shapes(), stones=new Shapes()
-  const crowns:T.Matrix4[]=[],trees:T.Matrix4[]=[]
-  for(let i=0;i<8;i++) {
-    const a=i*2.4, r=i/13
-    bloom.lump(Math.cos(a)*r,.09-r*.26,Math.sin(a)*r,.56-r*.29,.45-r*.22,.51-r*.2,
-      paint(0xffacc3,0xb63167,r*1.46),a)
-  }
+  const rng=random(735),stones=new Shapes()
+  const blooming:Spot[][]=[[],[]],cedars:Spot[][]=[[],[]]
   function cherry(x:number,z:number,s:number) {
-    const y=ground(x,z), twist=rng()*tau
-    const p=(a:number,d:number,h:number):Point=>[x+Math.cos(a)*s*d,y+h*s,z+Math.sin(a)*s*d]
-    const bark=0x47283a, light=0x693645
-    const elbow=p(twist,.49,1.76),fork=p(twist+.8,.26,3.06)
-    stems.rod(p(0,0,-.74),elbow,s*.47,s*.32,bark)
-    stems.rod(elbow,fork,s*.33,s*.26,bark)
-    for(let j=0;j<8;j++) {
-      const a=twist+j*2.4
-      stems.rod(p(a,.11,.65),p(a,.94,-.23),.2*s,.06*s,bark,5)
-      const h=3.4+j*.32+rng()*.44,d=2.1-j*.16+rng()*.65
-      const b=p(a,d*.74,h-.87),tip=p(a+.34,d,h)
-      stems.rod(j<2?elbow:fork,b,.166*s,.117*s,bark,6)
-      stems.rod(b,tip,.12*s,.056*s,light,6)
-      for(let k=-1;k<=1;k++){
-        const t=p(a+.31+k*.42,d+.44+rng()*.63,h+.61+rng()*.54)
-        stems.rod(k>0?b:tip,t,s*.073,s*.018,bark,5)
-        crowns.push(place(...t,s*(.91+rng()*.91),s*(.87+rng()*.51)))
-      }
-    }
+    const y=ground(x,z),turn=rng()*tau
+    skip(rng,136)
+    blooming[noise(x*3.1,z*3.1)<.5?0:1].push({x,y,z,s,h:s,turn})
     world.createCollider(R.ColliderDesc.cylinder(s*1.58,.43*s).setTranslation(x,y+1.47*s,z))
   }
   for(const [x,z,s] of [[-7.85,37,1.13],[9.2,36,1.27],[-9.6,29,1.07],[16,25,.92],
     [-12,23,.8],[21,20,1.14],[0,-24,.68],[-20,-30,.78],[-27,-28,.84]]) cherry(x,z,s)
-  cedar.rod([0,-.48,0],[0,4,0],.18,.04,0x412338,6)
-  for(let i=0;i<8;i++){
-    const r=1.17-i*.123,y=.84+i*.59
-    const c=paint(0x0a3436,0x519d70,i/8)
-    for(let j=0;j<8;j++){
-      const a=tau*j/8+i*1.2,b=a+tau/8
-      const x=Math.cos(a),z=Math.sin(a),w=r*(.67+rng()*.54)
-      const left:Point=[w*(x+z*.31),y+rng()*.27,w*(z-x*.31)]
-      const mid:Point=[w*x,y-.12+rng()*.4,w*z]
-      const right:Point=[w*(x-z*.32),y+.21,w*(z+x*.32)]
-      const top:Point=[0,y+1.43,0]
-      cedar.tri(left,top,mid,c)
-      cedar.tri(mid,top,right,paint(c,0x97b962,rng()*.21))
-      cedar.tri(right,top,[.58*r*Math.cos(b),y+.34,.58*r*Math.sin(b)],c)
-    }
-  }
-  const canopies=maples(scene,world,stems)
+  skip(rng,256)
+  const {canopies,spots}=maples(world)
   const straw=goldenGrass(scene)
   gorgeBanks(scene,world,stones)
   for(let i=0;i<7900;i++) {
@@ -372,7 +244,7 @@ export function garden(scene:T.Scene,world:R.World) {
     const s=.42+rng()**2*1.15
     if(rng()<.021 && y<26) cherry(x,z,s*.88)
     else if(noise(x*.074,z*.074)>.28) {
-      trees.push(place(x,y,z,s,s*(.87+rng()*.72)))
+      cedars[noise(x*.031+70,z*.031)<.5?0:1].push({x,y,z,s,h:s*(.87+rng()*.72),turn:rng()*tau})
       world.createCollider(R.ColliderDesc.cylinder(s*1.66,s*.19).setTranslation(x,y+s,z))
     }
   }
@@ -383,21 +255,20 @@ export function garden(scene:T.Scene,world:R.World) {
     stones.lump(x,y-.1*s,z,s,s*.73,s*.79,paint(0x344659,0x968474,rng()),rng()*tau)
     if(s>.83) world.createCollider(R.ColliderDesc.ball(s*.68).setTranslation(x,y-s*.1,z))
   }
-  const wood=new T.MeshLambertNodeMaterial({side:T.DoubleSide,vertexColors:true})
-  const p=positionWorld
-  const fiber=sample(vec2(p.x.add(p.z),p.y.mul(.18)).mul(.71))
-  wood.colorNode=vec3(fiber.g.mul(1.39).add(.41))
-  stems.mesh(scene,wood)
   const mineral=new T.MeshLambertNodeMaterial({side:T.DoubleSide})
-  const rock=sample(p.xz.add(p.y.mul(.63)).mul(.31))
+  const rock=sample(positionWorld.xz.add(positionWorld.y.mul(.63)).mul(.31))
   const moss=smoothstep(.63,1.2,normalWorldGeometry.y.add(rock.r.mul(.58)))
   mineral.colorNode=mix(vertexColor().rgb,vec3(.19,.34,.087),moss).mul(rock.g.mul(.91).add(.44))
   stones.mesh(scene,mineral)
-  const sakura=foliage(.056)
-  sakura.colorNode=vec3(sample(p.xz.add(p.y).mul(.21)).g.mul(.81).add(.54))
-  instances(scene,bloom,crowns,sakura)
-  crownSpray(scene,crowns)
-  instances(scene,cedar,trees,foliage(.013))
+  const groups=[...blooming,...cedars,...spots],stands=homely().map((kind,i)=>stand(scene,kind,groups[i]))
   const density=meadow(scene,ground,habitat,[...straw,...grassland(scene)])
-  return {canopies,density}
+  let lastX=Infinity,lastZ=Infinity,range=0
+  /** Verteilt die Bäume neu auf nah und fern, sobald Nami ein Stück weiter ist oder sich die Qualität ändert. */
+  function update({x,z}:T.Vector3) {
+    if(Math.hypot(x-lastX,z-lastZ)<7 && reach.value===range) return
+    lastX=x;lastZ=z;range=reach.value
+    // Von den schmalen Zedern stehen Hunderte am Hang, deshalb reicht ihre feine Fassung am wenigsten weit.
+    stands.forEach((arrange,i)=>arrange(x,z,range*(i===2 || i===3?.09:.15)))
+  }
+  return {canopies,density,update}
 }

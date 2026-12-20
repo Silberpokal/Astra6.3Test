@@ -1,164 +1,236 @@
 import * as T from 'three/webgpu'
-import { arms, chapter, count, finale, guardians, has, keys, lessons, maxLife, type Campaign, type Move } from './campaign'
-import { bellSites } from './chimes'
+import { abilities, arms, ranks } from './arms'
+import { biome } from './biomes'
+import { count, has, maxLife, type Campaign } from './campaign'
 import type { Combat } from './combat'
-import { flight } from './flight'
-import { firstHamlet, journal, villageNames } from './journal'
-import { hamlets } from './hamlets'
-import type { player } from './player'
-import { sites } from './sites'
-import { spirits } from './spirits'
+import { emit, stage } from './contracts'
+import { clamp } from './geometry'
+import { journal } from './journal'
+import type { Hero } from './player'
 import { resonance } from './resonance'
-import { floor } from './terrain'
-import { villagers } from './village'
+import { spirits } from './spirits'
+import { icon, skillIcons, weaponIcons } from './story/icons'
+import { tale, touch } from './story/shared'
+import { region } from './terrain'
+
+// Anzeige und Eingaben. Schreibt nur, was sich geändert hat.
 
 const el=(id:string)=>document.getElementById(id)!
+const texts=new Map<string,string>()
 function label(id:string,value:string) {
-  const node=el(id)
-  if(node.textContent!==value) node.textContent=value
+  if(texts.get(id)===value) return
+  texts.set(id,value)
+  el(id).textContent=value
 }
-function bar(id:string,fraction:number) {el(id).style.transform=`scaleX(${fraction})`}
+const marks=new Map<string,string>()
+function style(id:string,name:string,value:string) {
+  const key=`${id}/${name}`
+  if(marks.get(key)===value) return
+  marks.set(key,value)
+  el(id).style.setProperty(name,value)
+}
+const states=new Map<string,boolean>()
+function flag(id:string,name:string,value:boolean) {
+  const key=`${id}/${name}`
+  if(states.get(key)===value) return
+  states.set(key,value)
+  if(name==='hidden') el(id).hidden=value
+  else el(id).classList.toggle(name,value)
+}
+const bar=(id:string,k:number)=>style(id,'--k',clamp(k,0,1).toFixed(3))
 
-export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Awaited<ReturnType<typeof player>>,
-  story:Campaign,battle:Combat,notify:(text:string)=>void) {
-  const race=flight(scene,story,notify)
-  const ui=journal(story,hero,battle,race,notify)
+export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Campaign,battle:Combat,notify:(text:string)=>void) {
+  const ui=journal(story,hero,battle)
   const s=story.state,a=battle.state,p=hero.position
   const animate=spirits(scene,battle,s)
   const magic=resonance(scene,battle,s)
   const project=new T.Vector3()
-  const people=villagers.map(({x,z},i)=>({x,z,y:floor(x,z)+2.35,name:villageNames[i]}))
-  const shrines=sites.map(({x,z,name})=>({x,z,name,y:floor(x,z)+3.5}))
-  const bells=bellSites.map(({x,z,h,name})=>({x,z,name,y:floor(x,z)+h}))
-  const villages=hamlets.map(({x,z,name})=>({x,z,name,y:floor(x,z)+2.5}))
-  const places=[...people,...shrines,...villages]
-  const distance=(q:{x:number,z:number})=>Math.hypot(p.x-q.x,p.z-q.z)
-  const visits=[ui.post,ui.forge,ui.school]
-  function nearest() {
-    let near=-1
-    if(!hero.flying) places.forEach((q,i)=>{
-      if(distance(q)<(i<people.length?4.6:i<firstHamlet?21:9) && Math.abs(q.y-p.y)<6 &&
-        (near<0 || distance(q)<distance(places[near]))) near=i
-    })
-    return near
+
+  // ---------- Eingaben
+  function weapon(step:number) {
+    if(count(s.owned)<2) return
+    battle.swap(step)
+    story.save()
   }
-  function target(){
-    if(race.target) return race.target
-    if(ui.pin>=0) return places[ui.pin]
-    if(ui.practice) return people[2]
-    if(s.letter && s.bells!==7) return bells.find((_,i)=>!has(s.bells,i))!
-    if(s.delivered && !s.won && s.owned===1 && s.ore>=arms[1].ore && s.coins>=arms[1].price) return people[1]
-    if(s.delivered && !s.won && !s.training) return people[2]
-    if(s.delivered && s.won!==31) return shrines.find((_,i)=>!has(s.won,i))!
-    return people[0]
-  }
-  let shown:readonly Move[]|undefined
-  const shortControls=matchMedia('(pointer:coarse), (max-width:780px)')
-  const touchNames={light:'Schlag',heavy:'Schwer',roll:'Rolle',call:'Momo'}
-  shortControls.onchange=()=>{shown=undefined}
-  function rhythm() {
-    const {moves,hits}=battle.drill
-    const row=el('rhythm')
-    if(shown!==moves) {
-      shown=moves
-      row.replaceChildren(...moves.map(move=>{
-        const key=document.createElement('kbd')
-        key.textContent=shortControls.matches?touchNames[move]:keys[move]
-        return key
-      }))
-    }
-    for(let i=0;i<row.children.length;i++){
-      row.children[i].className=i<hits?'done':i===hits && (!a.move || a.progress>.57)?'next':''
-    }
-    row.style.setProperty('--time',String(hits?Math.min(1,a.link/.46):0))
-  }
-  function navigate() {
-    const q=target(),dy=Math.round(q.y-p.y)
-    const d=distance(q)
-    const bearing=Math.atan2(q.x-p.x,p.z-q.z)-hero.input.view.yaw
-    el('needle').style.transform=`rotate(${bearing}rad)`
-    label('chapter',race.target?'Windstaffel':ui.practice?(battle.drill.moves===finale?'Sternschluss':lessons[s.training].name):s.ending?'Freier Flug':
-      ['Der letzte Windbrief',`Glocken · ${count(s.bells)}/3`,`Stimmen · ${count(s.won)}/5`,'Die letzte Stimme','Heimkehr'][chapter(s)])
-    el('needle').hidden=el('destination').hidden=ui.practice
-    el('rhythm').hidden=!ui.practice
-    if(ui.practice) rhythm()
-    else label('destination',`${q.name}  ·  ${Math.round(d)} m${Math.abs(dy)>5?`  ${dy>0?'↑':'↓'}${Math.abs(dy)} m`:''}`)
-    project.set(q.x,q.y,q.z).project(camera)
-    const mark=el('target')
-    mark.hidden=ui.practice || project.z>1 || project.z<0 || Math.abs(project.x)>.95 || Math.abs(project.y)>.9 || (d<2 && !hero.flying)
-    if(!mark.hidden) mark.style.transform=`translate(${(project.x+1)*50}vw,${(1-project.y)*50}vh) translate(-50%,-50%)`
-    const interact=el('interact')
-    const near=nearest()
-    interact.hidden=!ui.practice && near<0
-    if(ui.practice) label('interact','E   ·   Übung beenden')
-    else if(near>=0) label('interact',`E   ·   ${near>=firstHamlet?`Dorfpost · ${places[near].name}`:
-      near<people.length?villageNames[near]:guardians[near-people.length].name}`)
+  const strikes:Record<string,()=>unknown>={
+    KeyJ:()=>battle.use('light'),KeyK:()=>battle.use('heavy'),KeyC:()=>battle.use('roll'),
+    KeyX:()=>battle.use('parry'),KeyQ:()=>battle.use('call'),KeyT:()=>weapon(1),WeaponBack:()=>weapon(-1),
+    Digit1:()=>battle.use('skill',0),Digit2:()=>battle.use('skill',1),Digit3:()=>battle.use('skill',2),Digit4:()=>battle.use('skill',3)
   }
   hero.input.commands.action=code=>{
-    if(ui.paused || a.result) return
-    if(code==='KeyM'){ui.book();return}
-    if(code==='KeyR'){battle.reset();ui.travel(-1);return}
-    if(hero.flying) return
-    if(code==='KeyE' && a.index<0) {
-      if(ui.practice){battle.practice();notify('Übung beendet');return}
-      const near=nearest()
-      if(near<0) return
-      if(near<people.length) visits[near]()
-      else if(near<firstHamlet) ui.challenge(near-people.length)
-      else ui.hamlet(near-firstHamlet)
+    if(ui.paused || stage.mode==='title') return
+    if(tale.filming) {
+      if(['Space','KeyE','Enter'].includes(code)) tale.press()
+      return
     }
-    if(code==='KeyJ') battle.use('light')
-    if(code==='KeyK') battle.use('heavy')
-    if(code==='Space') battle.use('roll')
-    if(code==='KeyQ') {
-      if(s.training) battle.use('call')
-      else notify('Drachenruf bei Sora erlernen')
-    }
-    if(code==='KeyH' && s.tea && a.life<maxLife(s)) {
-      s.tea--
-      a.life=Math.min(maxLife(s),a.life+45)
-      story.save()
-      notify('Pflaumentee · Leben aufgefüllt')
+    if((code==='KeyM' || code==='Escape') && stage.mode!=='cinematic') {ui.open(code==='KeyM'?'karte':undefined);return}
+    if(stage.mode!=='free' && stage.mode!=='boss') return
+    if(code==='KeyE') {tale.prompt?.use();return}
+    if(!hero.flying && !a.result) strikes[code]?.()
+  }
+
+  // ---------- Fähigkeiten: dieselben Knöpfe für Maus und Finger
+  const places=[...document.querySelectorAll<HTMLElement>('#skills [data-action]')].map((button,i)=>({
+    button,i,art:button.querySelector<HTMLElement>('.art')!,id:-2,ready:true,turn:''}))
+  function skills() {
+    for(const place of places) {
+      const id=place.i<4?battle.slots[place.i]:battle.knows(0)?0:-1
+      if(id!==place.id) {
+        place.id=id
+        place.button.hidden=id<0
+        if(id>=0) {
+          const ability=abilities[id]
+          place.art.innerHTML=icon(skillIcons[id])
+          place.button.style.setProperty('--tone',`#${ability.color.toString(16).padStart(6,'0')}`)
+          place.button.setAttribute('aria-label',ability.name)
+          place.button.title=ability.name
+        }
+      }
+      if(id<0) continue
+      const rest=battle.cooldowns[id],ready=rest<=0 && a.energy>=abilities[id].cost
+      const turn=rest>0?`${Math.round(100*rest/Math.max(.1,abilities[id].cooldown))}%`:'0%'
+      if(turn!==place.turn) {place.turn=turn;place.button.style.setProperty('--rest',turn)}
+      if(ready!==place.ready) {
+        place.ready=ready
+        place.button.classList.toggle('spent',!ready)
+        if(ready) {place.button.classList.remove('flash');void place.button.offsetWidth;place.button.classList.add('flash')}
+      }
     }
   }
-  function update(dt:number,t:number) {
-    race.update(p,hero.flying,dt)
-    ui.train()
-    shrines.forEach((site,i)=>{
-      if(!has(s.visited,i) && distance(site)<40 && Math.abs(site.y-p.y)<28){
-        s.visited|=1<<i
-        story.save()
-        notify(`${site.name}  ·  Schnellreise freigeschaltet`)
+
+  // ---------- Ort
+  let place='',settled=0,seen='',zone=-1,asked=0
+  function where(dt:number) {
+    if((asked-=dt)>0) return
+    asked=.4
+    const home=Math.max(Math.abs(p.x),Math.abs(p.z))<165
+    const name=home?'Blütenpass':region(p.x,p.z),id=home?-1:biome(p.x,p.z)
+    if(id!==zone) {zone=id;emit('region:enter',{id})}
+    if(name!==place) {place=name;settled=0;return}
+    settled+=.4
+    // Im Kampf wartet der Ortsname, sonst liegt er über den Kampfrufen.
+    if(settled<1.1 || seen===name || tale.quiet || stage.mode!=='free' || battle.state.tense>0) return
+    seen=name
+    label('place-name',name)
+    label('place-wind',tale.wind<.4?'Kein Lufthauch':'Es weht')
+    const node=el('place')
+    node.classList.remove('on')
+    void node.offsetWidth
+    node.classList.add('on')
+  }
+
+  // ---------- Ziel
+  let shown='',fresh=0
+  function aim(dt:number) {
+    const goal=tale.goals.length?tale.goals.reduce((m,g)=>Math.hypot(g.x-p.x,g.z-p.z)<Math.hypot(m.x-p.x,m.z-p.z)?g:m):null
+    const text=tale.line
+    if(text!==shown) {shown=text;fresh=9;label('line',text);label('act',tale.act)}
+    fresh=Math.max(0,fresh-dt)
+    flag('objective','hidden',!text)
+    flag('objective','dim',fresh<=0)
+    flag('compass','hidden',!goal)
+    if(!goal) return
+    const bearing=Math.atan2(goal.x-p.x,p.z-goal.z)-hero.input.view.yaw,d=Math.hypot(goal.x-p.x,goal.z-p.z)
+    style('needle','transform',`rotate(${bearing.toFixed(2)}rad)`)
+    const far=d>950?`${(d/1000).toFixed(1).replace('.',',')} km`:`${Math.round(d/5)*5} m`
+    label('distance',d<9?goal.name:`${goal.name}  ·  ${far}`)
+  }
+
+  // ---------- Tastenhinweis
+  let hinted:typeof tale.hint=null,hintTime=0
+  function hints(dt:number) {
+    if(tale.hint!==hinted) {
+      hinted=tale.hint
+      hintTime=hinted?7.5:0
+      if(hinted) {
+        const text=touch.matches?hinted.tap:hinted.text
+        el('hint').replaceChildren(...text.split(/(\[[^\]]+\])/).filter(Boolean).map(part=>{
+          if(!part.startsWith('[')) return document.createTextNode(part)
+          const key=document.createElement('kbd')
+          key.textContent=part.slice(1,-1)
+          return key
+        }))
       }
-    })
-    if(a.result) ui.outcome()
+    }
+    if(hintTime>0 && (hintTime-=dt)<=0) tale.hint=hinted=null
+    flag('hint','on',hintTime>0 && !tale.quiet)
+  }
+
+  const vitals={weapon:-1,trail:1,bossTrail:1,phases:0}
+  function update(dt:number,t:number) {
+    const real=dt/Math.max(.05,stage.slow)
     animate(p,t)
     magic(p,t,dt)
-    const active=a.index>=0
-    document.body.classList.toggle('battle',active)
-    el('objective').hidden=el('fly').hidden=active
-    el('enemy').hidden=!active
-    bar('life',a.life/maxLife(s))
-    bar('energy',a.energy/100)
-    label('hp',`${a.life} / ${maxLife(s)}`)
-    label('kit',`${arms[s.weapon].name}${s.tea?`  ·  Tee ×${s.tea}`:''}${a.boost?'  ·  Nachbild':a.cooldown?`  ·  Ruf ${Math.ceil(a.cooldown)} s`:''}`)
-    const ready=has(s.mastery,s.weapon) && a.combo===3 && a.link && a.energy>=23
-    label('combo',a.finisher?arms[s.weapon].finish:ready?'K  ·  Sternschluss':a.link && a.combo>1?`${a.combo} / 3  ·  Folge`:'')
-    el('call').hidden=!s.training
-    el('tea').hidden=!s.tea
-    el('wound').style.opacity=String(a.hurt*2)
-    el('damage').hidden=!a.flash
-    if(a.flash) label('damage',`−${a.damage}`)
-    camera.updateMatrixWorld()
-    if(!active) {navigate();return}
-    el('target').hidden=el('interact').hidden=true
-    const enemy=guardians[a.index]
-    label('boss',enemy.name)
-    label('phase',`${sites[a.index].name}  /  Phase ${a.phase}`)
-    bar('boss-life',a.hp/enemy.hp)
-    el('spell').style.setProperty('--charge',`${a.charge*100}%`)
-    label('spell',a.result==='victory'?'Stimme befreit':a.outside?`Zurück in den Ring · ${Math.ceil(2-a.outside)} s`:
-      a.cast || (a.burst?'Ausweichen!':p.distanceTo(battle.foe)>arms[s.weapon].reach?'Näher heran':''))
+    const hud=!tale.quiet && !tale.filming && stage.mode!=='title' && stage.mode!=='cinematic' && stage.mode!=='dialogue'
+    flag('hud','hidden',!hud)
+    flag('touch','hidden',!hud || stage.mode==='training')
+    where(real)
+    hints(real)
+    // Verletzt und schwach
+    const life=a.life/maxLife(s)
+    style('wound','opacity',clamp(a.hurt*1.7+(life<.28 && life>0?.16+.12*Math.sin(t*5):0),0,.85).toFixed(2))
+    if(!hud) return
+    const boss=stage.boss,fighting=stage.mode==='boss' || a.tense>0
+    flag('objective','off',stage.mode!=='free' || a.streak>2)
+    vitals.trail=vitals.trail<life?life:Math.max(life,vitals.trail-real*.32)
+    bar('life',life);bar('life-trail',vitals.trail)
+    bar('energy',a.energy/a.maxEnergy)
+    style('vitals','--long',`${Math.min(1.75,maxLife(s)/100).toFixed(2)}`)
+    flag('vitals','calm',!fighting && life>=.999 && a.energy>=a.maxEnergy-1)
+    if(vitals.weapon!==s.weapon) {
+      vitals.weapon=s.weapon
+      const w=arms[s.weapon]
+      el('weapon-icon').innerHTML=icon(weaponIcons[s.weapon])
+      el('weapon').style.setProperty('--tone',`#${w.light.toString(16).padStart(6,'0')}`)
+      label('weapon-name',w.name)
+    }
+    flag('weapon','single',count(s.owned)<2)
+    skills()
+    flag('ride-row','hidden',!hero.wings || stage.mode==='boss')
+    // Serie und kurze Rufe
+    flag('streak','on',a.streak>2)
+    if(a.streak>2) {
+      label('streak-count',String(a.streak))
+      label('streak-rank',ranks[a.rank].name)
+      bar('streak-time',a.streakTime/2.6)
+    }
+    flag('notice','on',a.noticeTime>0)
+    if(a.noticeTime>0) label('notice',a.notice)
+    // Schaden am Ziel
+    flag('damage','on',a.flash>0)
+    if(a.flash>0 && battle.target) {
+      label('damage',String(a.damage))
+      project.copy(battle.target.position)
+      project.y+=battle.target.height*.82
+      project.project(camera)
+      if(project.z<1) style('damage','transform',`translate(${((project.x+1)*50).toFixed(1)}vw,${((1-project.y)*50).toFixed(1)}vh) translate(-50%,-50%)`)
+    }
+    // Hüter
+    flag('foe','hidden',!boss || stage.mode!=='boss')
+    if(boss) {
+      const k=boss.hp/boss.max
+      vitals.bossTrail=vitals.bossTrail<k || boss.hp===boss.max?k:Math.max(k,vitals.bossTrail-real*.16)
+      label('foe-name',boss.name);label('foe-title',boss.title)
+      bar('foe-life',k);bar('foe-trail',vitals.bossTrail)
+      bar('foe-poise',boss.poise)
+      flag('foe','broken',boss.poise<=0)
+      label('foe-cast',boss.poise<=0?'Haltung gebrochen':boss.cast)
+      bar('foe-charge',boss.cast?boss.charge:0)
+      if(vitals.phases!==boss.phases*10+boss.phase) {
+        vitals.phases=boss.phases*10+boss.phase
+        el('foe-phase').replaceChildren(...Array.from({length:boss.phases},(_,i)=>{
+          const dot=document.createElement('i')
+          dot.className=i<boss.phase-1?'gone':''
+          return dot
+        }))
+      }
+    }
+    aim(real)
+    const prompt=stage.mode==='free'?tale.prompt:null
+    flag('interact','hidden',!prompt)
+    if(prompt) label('interact-text',prompt.text)
   }
+  // Wer im Menü war, kehrt ohne alten Text zurück.
+  void notify
   return {update,ui}
 }

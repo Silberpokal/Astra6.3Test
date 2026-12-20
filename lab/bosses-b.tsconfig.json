@@ -1,0 +1,1 @@
+{"extends":"../tsconfig.json","include":["../src/sanctuaries.ts","../src/bosses/arena*.ts","../src/bosses/silu.ts","../src/bosses/vael.ts","../src/bosses/iri.ts","../src/bosses/raiden.ts","../src/bosses/kagerou.ts"]}

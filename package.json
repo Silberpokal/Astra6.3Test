@@ -9,6 +9,7 @@
     "test": "node tools/check.mjs",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
+    "veroeffentlichen": "node tools/veroeffentlichen.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

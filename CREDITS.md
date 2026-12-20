@@ -10,8 +10,8 @@
 - Das periodische Höhen- und Strömungsfeld für die Materialshader entsteht
   lokal in `src/weather.ts` aus sieben Oktaven und ihren Ableitungen. Die
   Spiegelung rendert Three.js aus der eigenen Spielwelt.
-- `src/garden.ts` zeichnet die fünfblättrigen Kirschblüten und Ahornblätter
-  in zwei lokale Canvas-Texturen. Die Kronen teilen sie sich.
+- Bäume, Felsen und Bodenpflanzen entstehen im Code (`src/trees/`). Blätter, Nadeln
+  und Blüten malt `src/trees/leaves.ts` beim Start in lokale Canvas-Texturen.
 - Die bereitgestellte Videoreferenz diente zur lokalen Analyse von Bildaufbau,
   Farben und Bewegung. Weder Einzelbilder noch Video, Audio oder fremde
   Spielmodelle sind Teil des Builds.
@@ -29,6 +29,9 @@
   `src/village.ts`, die Pflanzen in `src/flora.ts` und die alpine Himmelskarte
   in `src/sky.ts` werden prozedural vor Ort erzeugt. Es werden keine
   externen Texturen oder Bewegungsdaten geladen.
+- Die 14 Kreaturen samt Geräuschen und Effekten (`src/foes/`), die zehn Waffenmodelle
+  (`src/armory.ts`) und Namis Posen (`src/poses.ts`) entstehen vollständig im Code,
+  ohne fremde Vorlagen.
 - Das Glockenmotiv und die Kampfklänge werden mit der Web Audio API aus
   Sinustönen synthetisiert.
 - Three.js mit GLTFLoader und TSL (MIT), Rapier (Apache-2.0), lil-gui (MIT). Die Oberfläche

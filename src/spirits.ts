@@ -8,10 +8,11 @@ import { floor } from './terrain'
 
 const {sin,cos,PI}=Math
 
-function guardian(i:number) {
+function guardian(site:number) {
+  const i=site%5
   const root=new T.Group(),body=new T.Group(),face=new T.Group()
   const heart=new Shapes(),mask=new Shapes(),light=new Shapes()
-  const c=sites[i].color,ink=[0x123633,0x551428,0x13445d,0x253663,0x301941][i]
+  const c=sites[site].color,ink=[0x123633,0x551428,0x13445d,0x253663,0x301941][i]
   const gold=0xffca66,bone=0xffebca
   const coat=matte.clone(),glow=pigment.clone(),color=new T.Color(c)
   const petals:T.Mesh[]=[],fans:{wing:T.Mesh,s:number,layer:number}[]=[]

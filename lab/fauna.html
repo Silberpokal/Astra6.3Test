@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Schauseite Tiere</title>
+    <style>
+      html,body{margin:0;height:100%;background:#8fb7c4;overflow:hidden;font:14px system-ui}
+      canvas{display:block;width:100vw;height:100vh}
+      nav{position:fixed;left:8px;top:8px;display:flex;gap:6px}
+      select{font:inherit;padding:4px}
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <nav><select id="kind" aria-label="Art"></select><select id="act" aria-label="Bewegung"></select></nav>
+    <script type="module" src="./fauna.ts"></script>
+  </body>
+</html>

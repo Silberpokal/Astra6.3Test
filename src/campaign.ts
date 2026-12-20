@@ -1,93 +1,73 @@
-import { hamlets } from './hamlets'
+import { everyBoss, regions, skillNames, weaponNames } from './contracts'
 
-export const arms=[
-  {name:'Fäuste',style:'Schnelle Folge',power:9,reach:2.4,beat:.35,ore:0,price:0,seals:0,
-    finish:'Quellwind · +40 Kraft'},
-  {name:'Mondsichel',style:'Bogenhieb',power:16,reach:3.6,beat:.43,ore:3,price:20,seals:0,
-    finish:'Mondtau · +12 Leben'},
-  {name:'Donnerstab',style:'Wucht · bricht frühe Zauber',power:32,reach:4.2,beat:.69,ore:4,price:40,seals:1,
-    finish:'Donnerpause · unterbricht auch späte Zauber'},
-  {name:'Zwillingswind',style:'Windschnitt · große Reichweite',power:23,reach:6,beat:.38,ore:6,price:65,seals:3,
-    finish:'Echowind · Drachenruf sofort bereit'}
-]
+// Spielstand. Waffen und Schläge stehen in arms.ts, die Handlung in story.ts.
+export { arms, type Move } from './arms'
 
-export const guardians=[
-  {name:'Oru, der Wurzelkönig',hp:195,hint:'Verlass den Kreis der Wurzeln. Rolle durch die Welle.',
-    memory:'Ein Schultag im Regen. Alle Kinder schreiben ihren Namen auf ein Boot aus Papier. Nur auf Momos Boot steht: „Zurück an den Himmel.“'},
-  {name:'Yara, das Glutgefieder',hp:265,hint:'Weiche dem Sturzflug seitlich aus. Die Glut schlägt dort ein, wo du standest.',
-    memory:'Das Feuer im Postamt. Deine Mutter rettet keinen einzigen Brief. Nur ein kleines grünes Ei, warm unter ihrem Mantel.'},
-  {name:'Silu, der Gezeitenmantel',hp:335,hint:'Halte dich im Auge des Strudels auf. Die Flut kommt in Ringen.',
-    memory:'Unter der Salzkruste liegt ein Meer aus Briefen. Jeder war an einen Drachen gerichtet. Kein einziger kam zurück.'},
-  {name:'Vael, der Winterläufer',hp:420,hint:'Zwei Sprünge, eine Atempause. Spare Kraft für die zweite Spur.',
-    memory:'Im Eis siehst du die Hüter schwören, nie wieder einen Boten durchzulassen. Sie fürchten nicht dich. Sie fürchten die Anschrift.'},
-  {name:'Iri, das Himmelsauge',hp:600,hint:'Lies die Linien und die Lücke zwischen den Sternringen. Unter halber Kraft wechseln sie schneller.',
-    memory:'Das Siegel fällt. Der Brief ist von deiner Mutter: „Momo, eines Tages wirst du den Wind tragen. Aber wer sagt, dass du dafür fortmusst? Zeichne den Heimweg auf die Rückseite.“'}
-]
-
-export type Move='light'|'heavy'|'roll'|'call'
-export const keys={light:'J',heavy:'K',roll:'Rolle',call:'Q'}
-export const lessons=[
-  {name:'Drachenruf',info:'Q · Momo sendet einen Lichtstoß bis 19 m.',cost:0,seals:0,moves:['light','light','light']},
-  {name:'Nachbild',info:'Eine perfekte Rolle füllt Kraft und verstärkt den nächsten Treffer.',cost:30,seals:1,moves:['roll','heavy']},
-  {name:'Zweiter Atem',info:'Momos Ruf heilt dich außerdem um 18 Leben.',cost:55,seals:2,moves:['light','heavy','call']}
-] as const
-export const finale:readonly Move[]=[
-  'light','light','light','heavy'
-]
-
-export const letters=[
-  'Auf dem Umschlag steht Momos Name. Aber die Zeile darunter wechselt mit jedem Windstoß. Weck die drei Glocken. Ihr Klang macht die Tinte sichtbar.',
-  '„An Momo, zuzustellen am Sternenfall.“ Vier Hüter haben die Straße dorthin versiegelt. Hol ihre Stimmen zurück. Und Nami … der Brief lag siebzehn Jahre im Fach deiner Mutter.',
-  'Die vier Stimmen klingen jetzt wie eine. Hinter dem Sternenfall wartet der letzte Hüter. Lass Momo selbst entscheiden, was aus dem Brief wird.',
-  'Momo drückt seine Pfote in die Tinte. Ein Abdruck fehlt noch: deiner. Zeichnest du das Dorf oder die ganze Welt auf die Rückseite?'
-]
-export const endings=[
-  'Ein Dach und drei Glocken. Seit diesem Tag kehrt der Wind jeden Abend hierher zurück. Und mit ihm die Briefe aller Drachen, die den Heimweg vergessen hatten.',
-  'Du zeichnest keinen Rand. Momo pustet das Blatt über den Pass. Wo es landet, steht am Morgen ein neues Postamt. Heute bringt Yuna dir den ersten Brief von unterwegs.'
-]
+/** Namen der Hüter. `hp` nutzt nur noch der alte Kampf, solange einem Boss die eigene Datei fehlt. */
+export const guardians=regions.map(({boss},i)=>({name:boss as string,hp:[195,265,335,420,600,300,320,360,440,520][i]}))
 
 function initial() {
-  return {letter:false,bells:0,delivered:false,coins:0,ore:0,owned:1,weapon:0,training:0,mastery:0,stamps:0,
-    tea:0,heart:0,visited:0,won:0,ending:0,best:0}
+  return {
+    /** Befreite Hüter, vorhandene Waffen, gelernte Fähigkeiten: Bitmasken nach contracts.ts. */
+    won:0,owned:1,skills:0,
+    weapon:0,
+    /** Belegung der vier Plätze, 4 Bit je Platz (combat.ts). */
+    slots:0,
+    /** Trainingsstufen 0–10 aus dem Windhaus: Schaden, Leben, Kraft. */
+    power:0,vigor:0,focus:0,
+    /** Vertrauen der Hüter: je Stufe +20 Leben. */
+    heart:0,
+    /** Station der Geschichte (Index in story/acts.ts). */
+    scene:0,
+    /** Bitmaske je Region: Begegnung vor dem Hüter erlebt. */
+    met:0,
+    /** Letzter sicherer Ort, ganze Meter. */
+    x:0,z:40,
+    /** Alte Lernstände; nur noch von combat.ts und resonance.ts gelesen. */
+    training:0,mastery:0
+  }
 }
 export type Save=ReturnType<typeof initial>
 export const has=(mask:number,i:number)=>!!(mask & (1<<i))
 export const count=(mask:number)=>mask.toString(2).replaceAll('0','').length
-export const maxLife=(s:Save)=>100+20*s.heart
-export const chapter=(s:Save)=>!s.letter?0:!s.delivered?1:s.won===31?4:(s.won&15)===15?3:2
-const key='kazehana.windbrief.1'
+export const maxLife=(s:Save)=>100+20*s.heart+12*s.vigor
+
+// Der alte Stand „kazehana.windbrief.1“ bleibt unberührt liegen. Er erzählt eine andere Geschichte.
+const key='kazehana.herz.1'
+const limits:Partial<Record<keyof Save,number>>={won:everyBoss,met:everyBoss,owned:(1<<weaponNames.length)-1,
+  skills:(1<<skillNames.length)-1,weapon:weaponNames.length-1,power:10,vigor:10,focus:10,heart:10,scene:200,slots:0xffff}
 
 function valid(value:unknown):value is Save {
-  if(typeof value!=='object'||!value) return false
-  for(const [name,base] of Object.entries(initial())){
+  if(typeof value!=='object' || !value) return false
+  for(const name of Object.keys(initial()) as (keyof Save)[]) {
     const field=Reflect.get(value,name)
-    if(typeof field!==typeof base || (typeof field==='number' && (!Number.isSafeInteger(field)||field<0))) return false
+    if(typeof field!=='number' || !Number.isFinite(field)) return false
+    if(name==='x' || name==='z') continue
+    if(!Number.isSafeInteger(field) || field<0 || field>(limits[name]??Infinity)) return false
   }
   const s=value as Save
-  return s.weapon<arms.length && s.owned<2**arms.length && has(s.owned,0) && has(s.owned,s.weapon) &&
-    s.stamps<2**hamlets.length && (s.mastery&s.owned)===s.mastery && (!s.mastery || s.training>0) &&
-    s.bells<=7 && s.visited<=31 && s.won<=31 && (s.won&s.visited)===s.won &&
-    s.training<=lessons.length && s.ending<=2 && s.heart<=3 && s.tea<=5 &&
-    (!s.delivered || (s.letter && s.bells===7)) && (!s.won || s.delivered) &&
-    (!has(s.won,4) || s.won===31) && (!s.ending || s.won===31)
+  return has(s.owned,0) && has(s.owned,s.weapon)
 }
 
-export function campaign(warn:(text:string)=>void) {
+/** `practice` = Übungsmodus (`?alles`): alle Waffen und Fähigkeiten, der echte Spielstand wird weder gelesen noch geschrieben. */
+export function campaign(warn:(text:string)=>void,practice=false) {
   const state=initial()
-  let writable=true
+  let writable=!practice,found=false
   function unavailable(e:unknown) {
     if(!(e instanceof DOMException || e instanceof SyntaxError || e instanceof RangeError)) throw e
-    console.warn('Windbrief-Spielstand',e)
+    console.warn('Spielstand',e)
     writable=false
     warn('Spielstand nicht verfügbar · nur für diese Sitzung')
   }
-  try {
+  if(practice) Object.assign(state,{owned:limits.owned,skills:limits.skills,power:5,vigor:5,focus:5})
+  else try {
     const raw=localStorage.getItem(key)
     if(raw!==null) {
       const data:unknown=JSON.parse(raw)
-      const saved=data && typeof data==='object'?{mastery:0,stamps:0,...data}:data
-      if(!valid(saved)) throw new RangeError('Ungültiger Spielstand. Original bleibt erhalten.')
+      const saved=data && typeof data==='object'?{...initial(),...data}:data
+      if(!valid(saved)) throw new RangeError('Ungültiger Spielstand. Das Original bleibt erhalten.')
       Object.assign(state,saved)
+      found=state.scene>0
     }
   } catch(e) { unavailable(e) }
   function save() {
@@ -95,27 +75,24 @@ export function campaign(warn:(text:string)=>void) {
     try { localStorage.setItem(key,JSON.stringify(state)) }
     catch(e) { unavailable(e) }
   }
-  function bell(i:number) {
-    if(has(state.bells,i)) return
-    state.bells|=1<<i
-    state.ore++
-    state.coins+=10
-    save()
-  }
-  function win(i:number) {
-    if(has(state.won,i)) return
-    state.won|=1<<i
-    state.ore+=4
-    state.coins+=60
-    save()
-  }
-  function race(seconds:number) {
-    const time=Math.round(seconds*10)
-    if(!state.best || time<state.best) state.best=time
-    state.coins+=25
-    state.ore+=2
-    save()
-  }
-  return {state,save,bell,win,race}
+  return {state,save,
+    /** Gibt es etwas fortzusetzen? */
+    get begun(){return found || state.scene>0},
+    /** Beginnt von vorn. Der bisherige Stand bleibt einmal als Sicherung liegen. */
+    restart() {
+      if(writable && state.scene>0) try {localStorage.setItem(`${key}.vorher`,JSON.stringify(state))} catch(e) {unavailable(e)}
+      Object.assign(state,initial())
+      found=false
+      save()
+    },
+    win(i:number) {state.won|=1<<i;save()},
+    learn(i:number) {state.skills|=1<<i;save()},
+    gain(i:number,wield=true) {
+      state.owned|=1<<i
+      if(wield) state.weapon=i
+      save()
+    },
+    /** Merkt den Ort, an dem es nach dem Neuladen weitergeht. */
+    rest(x:number,z:number) {state.x=Math.round(x);state.z=Math.round(z);save()}}
 }
 export type Campaign=ReturnType<typeof campaign>
