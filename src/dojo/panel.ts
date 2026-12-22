@@ -13,7 +13,7 @@ export type Hint=[action:Action,word:string]
 const css=`
 #dojo{position:fixed;inset:0;pointer-events:none;user-select:none;color:#fff8e6;font:15px system-ui,sans-serif;
   text-shadow:0 1px 3px #071525,0 2px 10px #071525;--edge:clamp(14px,3vw,44px);touch-action:none}
-#dojo .light{position:absolute;inset:0;mix-blend-mode:multiply;background:#fff;opacity:0;transition:none}
+#dojo-light{position:fixed;inset:0;pointer-events:none;mix-blend-mode:multiply;background:#fff;opacity:0;transition:none}
 #dojo .veil{position:absolute;inset:0;background:#0b0f1c;opacity:0}
 #dojo .bars::before,#dojo .bars::after{content:"";position:absolute;left:0;right:0;height:0;background:#070a12;transition:height .5s}
 #dojo .bars::before{top:0}#dojo .bars::after{bottom:0}
@@ -53,14 +53,17 @@ export function panel() {
   document.head.append(style)
   const root=document.createElement('div')
   root.id='dojo'
-  document.body.append(root)
+  // Eigenes Element vor dem Rest: Innerhalb von #dojo würde das Licht nur mit sich selbst multipliziert.
+  const tint=document.createElement('div')
+  tint.id='dojo-light'
+  document.body.append(tint,root)
   function node(name:string,tag='div') {
     const e=document.createElement(tag)
     e.className=name
     root.append(e)
     return e
   }
-  const tint=node('light'),veil=node('veil')
+  const veil=node('veil')
   node('bars')
   const beads=node('beads'),speech=node('speech'),row=node('row')
   const who=document.createElement('b'),line=document.createElement('span')

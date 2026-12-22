@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu'
+import R from '@dimforge/rapier3d-compat'
 import { type PoseName, type Shot, stage } from './contracts'
 import { clamp, smooth } from './geometry'
 import type { Hero } from './player'
@@ -59,7 +60,7 @@ function caption(root:HTMLElement,who:string,text:string) {
 }
 
 export type Cinema=ReturnType<typeof cinema>
-export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
+export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero,world:R.World) {
   const root=el('cinema'),talk=el('caption'),choices=el('choices'),card=el('card'),shade=el('shade'),skipButton=el<HTMLButtonElement>('skip')
   const barkBox=el('bark'),line=talk.querySelector('p')!
   const company=new Map<string,Figure>(),residents=new Set<string>()
@@ -127,7 +128,7 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
   }
   function eyes(who:Who,out:T.Vector3) {
     if(who==='nami') return out.copy(hero.position).setY(hero.position.y+1.52)
-    if(who==='momo') return out.copy(hero.position).add(dir.set(-Math.cos(hero.facing)*.95,1.45,-Math.sin(hero.facing)*.95))
+    if(who==='momo') return out.copy(hero.position).add(dir.set(-Math.cos(hero.facing)*1.25,1.7,-Math.sin(hero.facing)*1.25))
     const f=company.get(who)??company.get(`${who}*`)
     if(f) return f.eyeLine(out)
     return heads[who]?out.copy(heads[who]):out.copy(hero.position).setY(hero.position.y+1.5)
@@ -178,11 +179,27 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
   function glide(eye:[number,number,number],look:[number,number,number],seconds:number,fov?:number) {
     drift(new T.Vector3(eye[0],floor(eye[0],eye[2])+eye[1],eye[2]),new T.Vector3(look[0],floor(look[0],look[2])+look[1],look[2]),seconds,fov)
   }
-  // Freie Sicht: Gelände darf nicht zwischen Auge und Ziel liegen.
+  const beam=new R.Ray({x:0,y:0,z:0},{x:0,y:0,z:0}),probe=new T.Raycaster(),reach=new T.Vector3()
+  /** Freie Sicht: Weder Gelände noch Häuser, Arenaschmuck oder Figuren stehen zwischen Auge und Ziel. */
   function open(eye:T.Vector3,look:T.Vector3) {
+    for(const f of company.values()) if(f.root.visible && Math.hypot(f.position.x-eye.x,f.position.z-eye.z)<.8) return false
     for(let i=0;i<=8;i++) {
       const k=i/8*.9,x=T.MathUtils.lerp(eye.x,look.x,k),z=T.MathUtils.lerp(eye.z,look.z,k)
       if(floor(x,z)+.1>T.MathUtils.lerp(eye.y,look.y,k)) return false
+    }
+    reach.subVectors(eye,look)
+    const far=reach.length()
+    if(far<.7) return true
+    reach.divideScalar(far)
+    // Erst hinter dem Gesicht beginnen, sonst trifft der Strahl die eigene Gestalt.
+    beam.origin={x:look.x+reach.x*.5,y:look.y+reach.y*.5,z:look.z+reach.z*.5}
+    beam.dir=reach
+    if(world.castRay(beam,far-.3,true)) return false
+    probe.set(look,reach)
+    probe.near=.5;probe.far=far+.25
+    for(const group of scene.children) {
+      if(!group.name.startsWith('Arena') || Math.hypot(group.position.x-look.x,group.position.z-look.z)>70) continue
+      for(const mesh of group.children) if(mesh instanceof T.Mesh && !(mesh.material as T.Material).transparent && probe.intersectObject(mesh,false).length) return false
     }
     return true
   }
@@ -192,9 +209,10 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
     const yaw=who==='nami' || who==='momo'?hero.facing:(company.get(who)??company.get(`${who}*`))?.yaw??
       Math.atan2(hero.position.x-b.x,b.z-hero.position.z)
     const d=who==='momo'?distance*1.15:distance
-    for(const s of [side,-side]) {
-      const turn=yaw+s*angle
-      a.set(b.x+Math.sin(turn)*d,b.y+rise,b.z-Math.cos(turn)*d)
+    // Ist die gewünschte Seite verstellt: andere Seite, weiter herum, näher heran.
+    for(const [s,wide,part] of [[side,1,1],[-side,1,1],[side,2.1,1],[-side,2.1,1],[side,.3,.8],[side,1,.62],[-side,1,.62]]) {
+      const turn=yaw+s*angle*wide
+      a.set(b.x+Math.sin(turn)*d*part,b.y+rise,b.z-Math.cos(turn)*d*part)
       if(open(a,b)) break
     }
     b.y-=.05
@@ -206,11 +224,13 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
     dir.subVectors(b,a).setY(0)
     const d=dir.length()
     dir.normalize()
-    const back=d<3.4?1.15:.9
+    // Namis Hut ist breit: weiter zurück, weiter zur Seite und etwas höher.
+    const hat=from==='nami',back=hat?1.5:d<3.4?1.15:.9
     mid.copy(a).addScaledVector(dir,-back)
-    const right=side*.62
+    const right=side*(hat?1.02:.62)
     mid.x+=-dir.z*right;mid.z+=dir.x*right
-    mid.y+=.17+Math.max(0,b.y-a.y)*.1
+    if(!open(mid,b)) {mid.x+=dir.z*right*2;mid.z-=dir.x*right*2}
+    mid.y+=(hat?.3:.17)+Math.max(0,b.y-a.y)*.1
     b.y-=.04
     if(!open(mid,b)) return close(to,1.7,.4,.1,38,blend)
     return shoot(mid,b,fov,blend)
@@ -223,8 +243,8 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
     const width=dir.length()
     dir.normalize()
     const d=Math.max(distance,width*1.05)
-    for(const s of [side,-side]) {
-      a.set(mid.x-dir.z*s*d,mid.y+rise,mid.z+dir.x*s*d).addScaledVector(dir,-.3)
+    for(const [s,part] of [[side,1],[-side,1],[side,.72],[-side,.72]]) {
+      a.set(mid.x-dir.z*s*d*part,mid.y+rise,mid.z+dir.x*s*d*part).addScaledVector(dir,-.3)
       if(open(a,mid)) break
     }
     mid.y-=.22
@@ -387,6 +407,7 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero) {
     tweens.clear()
     clear()
     choices.hidden=true
+    skipButton.hidden=true
     root.classList.remove('on')
     shade.style.opacity='0'
     document.body.classList.remove('film')

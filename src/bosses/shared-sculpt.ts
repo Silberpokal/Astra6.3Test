@@ -182,6 +182,19 @@ export class Sculpt {
     return this
   }
 
+  /** Freie Fläche, etwa eine Flughaut. `weights` nennt je Punkt Knochen und Anteile. */
+  sheet(nu:number,nv:number,at:(u:number,v:number)=>Point,o:{color:(u:number,v:number)=>Tint,weights:(u:number,v:number)=>readonly (readonly [string,number])[],
+    glow?:(u:number,v:number)=>number,flutter?:(u:number,v:number)=>number}) {
+    const start=this.position.length/3,p=new T.Vector3()
+    for(let j=0;j<=nv;j++) for(let i=0;i<=nu;i++) {
+      const u=i/nu,v=j/nv
+      p.set(...at(u,v))
+      this.vertex(p,o.color(u,v),o.glow?.(u,v)??0,o.flutter?.(u,v)??0,o.weights(u,v).map(([name,w])=>[this.names.indexOf(name),w]))
+      if(i<nu && j<nv) {const a=start+j*(nu+1)+i;this.index.push(a,a+1,a+nu+1,a+1,a+nu+2,a+nu+1)}
+    }
+    return this
+  }
+
   /** Kantiger Kristall: Splitter, Dornen, Korallenspitzen. */
   shard(base:Point,tip:Point,radius:number,o:Look&{sides?:number,waist?:number}) {
     const a=new T.Vector3(...base),b=new T.Vector3(...tip),axis=b.clone().sub(a).normalize(),n=o.sides??5

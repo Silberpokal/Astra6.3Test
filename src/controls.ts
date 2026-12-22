@@ -1,4 +1,4 @@
-import { playable } from './contracts'
+import { playable, stage } from './contracts'
 import { clamp } from './geometry'
 
 /** Was die Steuerung selbst auslöst; alles andere geht über `commands.action` an game.ts. */
@@ -14,7 +14,9 @@ const buttons='[data-action],[data-key],#fly,#full'
 export function controls(canvas:HTMLCanvasElement,host:Host) {
   const keys=new Set<string>(),mouse=new Set<string>(),pad=new Set<string>()
   const fingers=new Map<number,string>()
-  const view={yaw:0,pitch:.16}
+  /** Blick ohne Grenzen. `pitch` bleibt zwischen Himmel (-90°) und Boden (90°); wer darüber hinaus dreht, steht kopf: `roll`.
+   *  `swing` hält den Standort der Kamera fest, während der Blick über den Scheitel kippt. Beides klingt in player.ts ab. */
+  const view={yaw:0,pitch:.16,roll:0,swing:0}
   const tune={look:1,invert:false}
   const stick={x:0,y:0,id:-1,fromX:0,fromY:0}
   const wheel={sum:0,last:0}
@@ -51,8 +53,21 @@ export function controls(canvas:HTMLCanvasElement,host:Host) {
   }
   function look(x:number,y:number) {
     if(!x && !y) return
-    view.yaw+=x*tune.look
-    view.pitch=clamp(view.pitch+y*tune.look*(tune.invert?-1:1),-.64,1.24)
+    // In Szenen und Menüs bleibt der Blick, wie er war. Sonst steht die Kamera danach irgendwo.
+    if(stage.paused || stage.shot) return
+    x*=tune.look;y*=tune.look*(tune.invert?-1:1)
+    // Nach dem Bildschirm drehen, nicht nach der Welt: Auch kopfüber geht rechts nach rechts.
+    const c=Math.cos(view.roll),s=Math.sin(view.roll)
+    view.yaw+=x*c+y*s
+    view.pitch+=y*c-x*s
+    const top=Math.PI/2
+    if(Math.abs(view.pitch)>top) {
+      const sky=view.pitch<0
+      view.pitch=(sky?-Math.PI:Math.PI)-view.pitch
+      view.yaw+=Math.PI
+      view.roll+=view.roll>0?-Math.PI:Math.PI
+      if(sky) view.swing+=view.swing>0?-Math.PI:Math.PI
+    }
     looked=0
   }
   function press(code:string) {
@@ -86,11 +101,16 @@ export function controls(canvas:HTMLCanvasElement,host:Host) {
   // ---------- Maus ----------
   const clicks=['KeyJ','KeyX','KeyK']
   let drag=false,originX=0,originY=0
+  // Browser melden bei gefangener Maus ab und zu einen einzelnen riesigen Sprung. Der riss die Kamera weg.
+  let usual=0
   document.addEventListener('mousemove',e=>{
-    if(document.pointerLockElement===canvas) look(e.movementX*.0026,e.movementY*.0023)
+    if(document.pointerLockElement!==canvas) return
+    const far=Math.hypot(e.movementX,e.movementY),stray=far>140 && far>usual*5+60
+    usual+=(far-usual)*(stray?.5:.3)
+    if(!stray) look(e.movementX*.0026,e.movementY*.0023)
   })
   document.addEventListener('mouseup',e=>mouse.delete(clicks[e.button]))
-  document.addEventListener('pointerlockchange',()=>mouse.clear())
+  document.addEventListener('pointerlockchange',()=>{mouse.clear();usual=0})
   document.addEventListener('wheel',e=>{
     if(!playable() || host.flying || document.querySelector('dialog[open]') || (e.target!==canvas && document.pointerLockElement!==canvas)) return
     if(Math.sign(e.deltaY)!==Math.sign(wheel.sum)) wheel.sum=0

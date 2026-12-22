@@ -66,7 +66,8 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
     if((code==='KeyM' || code==='Escape') && stage.mode!=='cinematic') {ui.open(code==='KeyM'?'karte':undefined);return}
     if(stage.mode!=='free' && stage.mode!=='boss') return
     if(code==='KeyE') {tale.prompt?.use();return}
-    if(!hero.flying && !a.result) strikes[code]?.()
+    if(hero.flying) {if(code==='KeyJ' || code==='KeyK') hero.trick()}
+    else if(!a.result) strikes[code]?.()
   }
 
   // ---------- Fähigkeiten: dieselben Knöpfe für Maus und Finger
@@ -152,8 +153,8 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
         }))
       }
     }
-    if(hintTime>0 && (hintTime-=dt)<=0) tale.hint=hinted=null
-    flag('hint','on',hintTime>0 && !tale.quiet)
+    if(hintTime>0 && !tale.filming && (hintTime-=dt)<=0) tale.hint=hinted=null
+    flag('hint','on',hintTime>0 && !tale.quiet && !tale.filming)
   }
 
   const vitals={weapon:-1,trail:1,bossTrail:1,phases:0}
@@ -161,7 +162,8 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
     const real=dt/Math.max(.05,stage.slow)
     animate(p,t)
     magic(p,t,dt)
-    const hud=!tale.quiet && !tale.filming && stage.mode!=='title' && stage.mode!=='cinematic' && stage.mode!=='dialogue'
+    // Auftritt, Verwandlung und Ende eines Hüters gehören der Kamera.
+    const hud=!tale.quiet && !tale.filming && !(stage.mode==='boss' && stage.shot) && stage.mode!=='title' && stage.mode!=='cinematic' && stage.mode!=='dialogue'
     flag('hud','hidden',!hud)
     flag('touch','hidden',!hud || stage.mode==='training')
     where(real)

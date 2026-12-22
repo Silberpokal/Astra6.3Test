@@ -29,7 +29,7 @@ async function start() {
     const {effects}=await import('../src/effects')
     const post=effects(renderer,scene,camera,light!.key)
     post.compose(true,post.gpu)
-    render=()=>{post.projectSun();post.pipeline.render()}
+    render=()=>{post.projectSun();post.render()}
   } catch(e) {
     console.warn('Himmel fehlt, einfaches Licht',e)
     const sun=new T.DirectionalLight(0xffdda2,5)

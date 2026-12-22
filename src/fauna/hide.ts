@@ -3,7 +3,6 @@ import { attribute, cameraPosition, clamp as limit, dot, float, Fn, frontFacing,
   normalLocal, normalViewGeometry, normalWorld, positionGeometry, positionViewDirection, positionWorld, screenCoordinate, sin, texture, textureLoad, vec3, vec4 } from 'three/tsl'
 import { clamp, random, smooth, tau } from '../geometry'
 import { clock, cloudLight, sun } from '../weather'
-import type { Clay } from './clay'
 
 // Alle Tiere teilen ein Material und eine Textur mit Gelenkmatrizen. Eine Art kostet damit
 // einen Zeichenvorgang, Gelenke biegen weich, und neue Arten übersetzen keinen neuen Shader.
@@ -115,7 +114,7 @@ export class Stock {
   private readonly seats:T.InstancedBufferAttribute[]=[]
   private readonly filled=[0,0]
   readonly bounds=new T.Box3()
-  constructor(private readonly scene:T.Scene,sculpt:(q:number)=>Clay,readonly limit:number,shadows=true) {
+  constructor(private readonly scene:T.Scene,sculpt:(q:number)=>{geometry():T.InstancedBufferGeometry},readonly limit:number,shadows=true) {
     shared??=hide()
     for(const [i,q] of [1,.5].entries()){
       const geometry=sculpt(q).geometry()

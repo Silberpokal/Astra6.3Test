@@ -68,7 +68,9 @@ bleiben unverändert liegen und gehören ihnen weiter.
 | 4 | tiere, bauwerke, windhaus | Tiere, Dörfer, Ruinen und das Trainingshaus |
 | 5 | geschichte | alles verbunden, von Akt 1 bis zum Epilog |
 
-Stand 20.12.2026: Etappe 1 und 2 sind fertig. Vergleich im Bild: `notes/welt-vorher.jpg` und `notes/welt-nachher.jpg`.
+Stand 22.12.2026: Alle fünf Etappen sind eingebaut. Die Handlung läuft von Akt 1 bis zum Epilog, alle zehn Hüter haben eine
+eigene Datei. Nur mit einem automatischen Durchlauf geprüft, nicht von Hand gespielt: Schwierigkeit und Bildrate bitte melden.
+Was wo steht: `notes/stand.md`. Vergleich im Bild: `notes/welt-vorher.jpg` und `notes/welt-nachher.jpg`.
 
 Wer an der Reihe ist, liefert ein **fertiges** Stück: im echten Spiel angeschlossen, das Spiel startet,
 keine Typfehler in eigenen Dateien, `notes/<name>.md` aktuell. Getestet wird nur knapp, siehe „Prüfen“. Erst das Nötige vollständig, dann verfeinern.

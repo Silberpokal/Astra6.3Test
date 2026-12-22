@@ -43,6 +43,8 @@ export function curve<N extends number[]>(points:N[],steps:number):N[] {
 }
 
 /** Formen aus Flächen, Röhren und Klingen in einem einzigen Zeichenvorgang. */
+/** Lage für `place`. Gilt für alle Formen zugleich: Zierrat in einem festen Aufbau steht so am selben Ort wie dieser. */
+const shared={frame:new T.Matrix4(),mirrored:false}
 export class Mold {
   readonly pos:number[]=[]
   readonly col:number[]=[]
@@ -50,28 +52,26 @@ export class Mold {
   readonly index:number[]=[]
   readonly bones:number[]=[]
   readonly weights:number[]=[]
-  private frame=new T.Matrix4()
-  private mirrored=false
   private rng:()=>number
   constructor(readonly skinned=false,seed=7) {this.rng=random(seed)}
 
   /** Alles in `draw` relativ zu Lage, Drehung und Größe. */
   place(at:Point,turn:Point,size:number|Point,draw:()=>void) {
-    const old=this.frame,was=this.mirrored
+    const old=shared.frame,was=shared.mirrored
     const s=typeof size==='number'?[size,size,size]:size
-    this.frame=old.clone().multiply(new T.Matrix4().compose(vec(at),
+    shared.frame=old.clone().multiply(new T.Matrix4().compose(vec(at),
       new T.Quaternion().setFromEuler(new T.Euler(turn[0],turn[1],turn[2],'YXZ')),new T.Vector3(s[0],s[1],s[2])))
-    this.mirrored=this.frame.determinant()<0
+    shared.mirrored=shared.frame.determinant()<0
     draw()
-    this.frame=old
-    this.mirrored=was
+    shared.frame=old
+    shared.mirrored=was
   }
   /** Dieselbe Form links und rechts; s = -1 oder 1 steht für die Seite. */
   both(draw:(s:number)=>void) {for(const s of [-1,1]) this.place([0,0,0],[0,0,0],[s,1,1],()=>draw(s))}
 
   private vertex(p:T.Vector3,u:number,v:number,shade:Shade,form:Form) {
     rgb.set(typeof shade==='function'?shade(u,v,p):shade)
-    p.applyMatrix4(this.frame)
+    p.applyMatrix4(shared.frame)
     this.pos.push(p.x,p.y,p.z)
     this.col.push(rgb.r,rgb.g,rgb.b)
     const h=form.heat??0
@@ -88,7 +88,7 @@ export class Mold {
     return this.pos.length/3-1
   }
   private face(a:number,b:number,c:number) {
-    if(this.mirrored) this.index.push(a,c,b)
+    if(shared.mirrored) this.index.push(a,c,b)
     else this.index.push(a,b,c)
   }
 

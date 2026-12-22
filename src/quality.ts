@@ -1,6 +1,7 @@
 import type * as T from 'three/webgpu'
 import { type effects, exposure, type Look, saturation } from './effects'
 import { haze, type sky } from './sky'
+import { stage } from './contracts'
 
 type Profile={name:string,pixels:number,density:number,shadow:number,reach:number,interval:number,mirror:number,water:number,particles:number,look:Look}
 const base:Look={clouds:.3,steps:13,taps:2,occlusion:0,shafts:false,rays:false,focus:false,lens:false,rush:false,careful:false}
@@ -84,6 +85,8 @@ export function quality(renderer:T.WebGPURenderer,camera:T.PerspectiveCamera,lig
     else if(scale<2) {scale=2;resize()}
   }
   function raise() {
+    // Mitten im Kampf oder in einer Szene wird nichts umgebaut.
+    if(stage.mode!=='free') return
     const next=scale>0?[level,scale-1]:[level+1,0]
     if(next[0]>=profiles.length) return
     if(next[0]*3+(2-next[1])>=barred && now<until) return

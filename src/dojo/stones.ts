@@ -9,7 +9,7 @@ import type { Station } from './station'
 
 const sizes=[.24,.29,.34,.39,.45]
 /** Fünf Hebesteine im Seil. Der eigene Ring ist die Kraft, das Band die Last: zu wenig sinkt, zu viel zittert. */
-export function liftingStones(k:Kit):Station {
+export function liftingStones(k:Kit):Station & {readonly count:number,bounce(from:number,to:number,power:number):void} {
   const bed=new Sculpt(),at=place('stones')
   for(const s of [-1,1]) bed.box(s*.42,.05,0,.1,.1,7.6,0x5a3c30)
   for(let i=-5;i<=5;i++) bed.box(0,.1,i*.74,1,.045,.12,0x8a6040)
@@ -31,7 +31,7 @@ export function liftingStones(k:Kit):Station {
     group.rotation.y=i*1.3
     k.root.add(group)
     k.world.createCollider(R.ColliderDesc.ball(r*.95).setTranslation(home.x,home.y,home.z))
-    return {group,home,r}
+    return {group,home,r,rise:0,speed:0}
   })
   const force=holding(k,{rise:1.15,fall:1.02,inertia:7}),p=new T.Vector3(),q=new T.Vector3(),front=new T.Vector3()
   const spot=place('stones',-1.05,0,-2.6)
@@ -88,6 +88,9 @@ export function liftingStones(k:Kit):Station {
   }
   const ease3=(x:number)=>x*x*(3-2*x)
   return {
+    count:rocks.length,
+    /** Eine Bebenwelle lässt die Steine `from` bis `to` (ohne `to`) hochspringen. */
+    bounce(from,to,power) {for(let i=from;i<Math.min(to,rocks.length);i++) {rocks[i].speed=power*(1.1-.05*i);rocks[i].rise=.001}},
     id:'stones',name:'Hebesteine',stat:'vigor',detail:'Halten, ohne zu reißen',reach:{spot,radius:2},
     *train(level) {
       const n=Math.min(5,3+Math.floor(level/3))
@@ -100,6 +103,17 @@ export function liftingStones(k:Kit):Station {
       return true
     },
     update(dt) {
+      for(const [i,s] of rocks.entries()) {
+        if(!s.rise) continue
+        s.speed-=9.8*dt;s.rise+=s.speed*dt
+        if(s.rise<=0) {
+          s.rise=0
+          k.sound.thud(.4+i*.1);k.cam.jolt(.03)
+          k.sparks.burst('dust',s.home.x,at.y+.1,s.home.z,9,{color:0xd9c4a2,speed:1.6,size:.4,life:.8,up:.2,radius:.4,rim:true})
+        }
+        s.group.position.set(s.home.x,s.home.y+s.rise,s.home.z)
+        s.group.rotation.z=s.rise*.3*(i%2?1:-1)
+      }
       if(falling<0) return
       const {group,home}=rocks[falling]
       speed+=14*dt
@@ -113,6 +127,6 @@ export function liftingStones(k:Kit):Station {
       k.sparks.burst('shard',home.x,at.y+.12,home.z,8,{color:0x9a6a42,shine:.8,speed:2,up:1.2,size:.06,life:.6})
       falling=-1
     },
-    reset() {falling=-1;speed=0;for(const {group,home} of rocks) group.position.copy(home)}
+    reset() {falling=-1;speed=0;for(const s of rocks) {s.rise=0;s.group.position.copy(s.home);s.group.rotation.z=0}}
   }
 }

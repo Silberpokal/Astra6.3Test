@@ -156,3 +156,37 @@ export const sternenreh:Kind={
   },
   pose:rig.pose
 }
+
+/** Salzantilope: heller als der Boden, auf dem sie steht. Nur der Streifen und die Hörner verraten sie. */
+export const salzantilope:Kind={
+  name:'Salzantilope',biome:2,...rig,size:[.82,1],radius:.6,
+  ways:{move:'ground',walk:1.25,run:11.5,herd:[3,6],space:4,fear:10,curious:.4,range:44,slope:.7,
+    mood:{graze:2.6,rest:1.6,roam:3.2,watch:2.2,play:.8}},
+  sculpt(q) {
+    const c=new Clay(q)
+    const pelt=coat({top:0xead9c4,low:0xffffff,at:-.15,soft:.5,ink:0xc4a88a,mark:.3,grain:.32})
+    const body=then(pelt,
+      over(0x4a3a44,d=>fade(Math.abs(d.y-.93+.05*d.z),.055,.03)*fade(Math.abs(d.z+.08),.44,.36)*fade(Math.abs(d.nx),.35,.7)),
+      over(0x5a4650,d=>fade(d.y,.42,.3)*fade(d.nz,-.2,.5)*.8),
+      over(0xffffff,d=>fade(.2-Math.hypot(d.x*.8,d.y-1.05),0,.06)*fade(-d.z,.56,.64)),
+      over(0x9fe6f2,d=>fade(d.y,.16,.03)*.8,.35))
+    const trunk=c.loft(torso.map(([x,y,z,w,h,j]):Cut=>[x,y,z,w*(z<.4?.92:.84),h*(z<.4?.9:.84),j]),{brush:body,sides:18,steps:4,wrap:[5,2.4]})
+    limbs(c,plan,trunk,body,thin.map(([w,h])=>[w*.88,h*.86] as const),thick.map(([w,h])=>[w*.9,h*.88] as const),{hoof:.04,color:0x3a3440})
+    tail(c,plan,[0,.9,-.88],[.026,.034,.03,.04,.012],then(pelt,over(0x3a2e38,d=>fade(d.s,.35,.7))))
+    head(c,then(pelt,
+      over(0x3f323c,d=>fade(Math.abs(Math.abs(d.x)-.055),.026,.014)*fade(d.z,.84,.9)*fade(d.y,1.77,1.8)),
+      over(0x3f323c,d=>fade(d.ny,.5,.85)*fade(d.z,.8,.86)*fade(d.z,1.0,.94)*fade(Math.abs(d.x),.036,.02))),0x2a4a5a,0x2b2228)
+    ears(c,pelt,0xf2cfc0)
+    const rings=c.fine?26:8
+    for(const s of [1,-1]) {
+      const cuts:Cut[]=[]
+      for(let j=0;j<=rings;j++) {
+        const u=j/rings,r=(.026*(1-u)**.8+.003)*(c.fine && u<.72?(j%2?1.14:.88):1)
+        cuts.push([s*(.04+.11*u+.03*Math.sin(u*3.1)),1.92+.78*u,.74-.34*u*u-.05*Math.sin(u*3.1),r,r,4])
+      }
+      c.loft(cuts,{brush:then(flat(0x453844,{grain:.4}),over(0xbfeaf2,d=>fade(d.s,.62,1),.55)),sides:8,steps:1,caps:[0,1.4]})
+    }
+    return c
+  },
+  pose:rig.pose
+}

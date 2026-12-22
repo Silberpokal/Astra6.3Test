@@ -203,6 +203,8 @@ class CloudPass extends T.Node<'vec4'> {
   override updateBefore(frame:T.NodeFrame) {
     const renderer=frame.renderer as T.Renderer
     T.RendererUtils.resetRendererState(renderer,state)
+    // Solange der Shader noch entsteht, bleibt der Himmel leer statt schwarz.
+    renderer.setClearColor(0x000000,0)
     renderer.getDrawingBufferSize(size)
     const width=Math.max(1,Math.round(size.x*this.scale)),height=Math.max(1,Math.round(size.y*this.scale))
     const fresh=width!==this.raw.width || height!==this.raw.height || !this.count
@@ -232,9 +234,12 @@ class CloudPass extends T.Node<'vec4'> {
 
   override setup(builder:T.NodeBuilder) {
     void builder
-    this.march.fragmentNode=this.gather()
-    this.settle.fragmentNode=this.average()
-    this.march.needsUpdate=this.settle.needsUpdate=true
+    // Jeder neue Bildaufbau fragt hier an; die Shader selbst ändern sich nie.
+    if(!this.march.fragmentNode) {
+      this.march.fragmentNode=this.gather()
+      this.settle.fragmentNode=this.average()
+      this.march.needsUpdate=this.settle.needsUpdate=true
+    }
     return this.output
   }
 

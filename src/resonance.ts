@@ -461,7 +461,7 @@ export function windTrails(scene:T.Scene,battle:Combat,save:Save,rig:T.Object3D,
   }
 
   function dragon(a:Gesture,t:number) {
-    muzzle.localToWorld(origin.set(0,-.069,-.674))
+    muzzle.localToWorld(origin.set(0,-.05,-.08))
     const k=state.progress,goal=battle.target
     if(goal?.alive && rig.position.distanceTo(foe)<=20) {
       // Der Strahl durchschlägt alles auf seiner Bahn und endet nicht am ersten Ziel.
@@ -559,15 +559,15 @@ export function windTrails(scene:T.Scene,battle:Combat,save:Save,rig:T.Object3D,
     around(t)
     if(flight || a.tuck) for(const {s,wing} of limbs) {
       if(flight) {
-        wing.localToWorld(origin.set(s*1.48,.36+.26*sn(beat-1.39),-.17))
+        wing.localToWorld(origin.set(0,0,0))
         rig.worldToLocal(origin)
       }
       for(let j=0;j<=22;j++) {
         const u=j/22,w=sn(u*PI)
         if(flight) {
-          const r=u*(1.42+3.53*flight)
+          const r=u*(1.6+6.4*flight)
           local(origin.x+s*u*.18,origin.y-climb*r+.16*u*sn(beat-u*4),origin.z+r)
-          stroke(j,.058*flight*(1-u),s<0?jade:pearl,.54*flight*(1-u))
+          stroke(j,.075*flight*(1-u)*(1-u*.4),s<0?jade:pearl,.26*flight*(1-u)**1.6)
         } else {
           const b=tau*(a.roll-.51*u)+.24*s
           local(s*(.36+.12*sn(b)),.88-.71*cs(b),.72*sn(b)+u*1.94)

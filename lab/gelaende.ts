@@ -35,7 +35,7 @@ function render() {
   worst=Math.max(worst,spent);sum+=spent
   ;(light.update as (dt:number)=>void)(1/60)
   post.projectSun()
-  post.pipeline.render()
+  post.render()
 }
 const frame=()=>new Promise<void>(done=>requestAnimationFrame(()=>done()))
 /** Nami steht bei (x,z); die Kamera schwebt `back` Meter hinter und `up` Meter über ihr und blickt Richtung `yaw`. */

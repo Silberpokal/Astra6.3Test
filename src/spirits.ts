@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import { float, mix, smoothstep, uniform, uv, vec3 } from 'three/tsl'
 import type { Combat } from './combat'
+import { roster } from './bosses'
 import { has, type Save } from './campaign'
 import { Shapes, clamp, matte, pigment, smooth, tau } from './geometry'
 import { sites } from './sites'
@@ -233,7 +234,9 @@ function warning(scene:T.Scene) {
 }
 
 export function spirits(scene:T.Scene,battle:Combat,save:Save) {
+  // Nur noch für Hüter ohne eigene Datei in `bosses/`.
   const models=sites.map((site,i)=>{
+    if(roster[i]) return null
     const model=guardian(i)
     model.root.position.set(site.x,floor(site.x,site.z),site.z)
     scene.add(model.root)
@@ -246,6 +249,7 @@ export function spirits(scene:T.Scene,battle:Combat,save:Save) {
   function update(p:T.Vector3,t:number) {
     const index=state.index
     for(const [i,model] of models.entries()) {
+      if(!model) continue
       const site=sites[i],root=model.root,active=i===index
       root.visible=active?state.farewell<.78:!has(save.won,i) && Math.hypot(site.x-p.x,site.z-p.z)<300
       if(!root.visible) continue

@@ -1,6 +1,6 @@
 # windhaus – Training
 
-Stand: in Arbeit. Alle Maße relativ zu `dojoSite` (+x Osten, +z Süden), Meter.
+Stand 22.12.2026: Geräte, Übungen und alle zehn Prüfungen sind spielbar. Alle Maße relativ zu `dojoSite` (+x Osten, +z Süden), Meter.
 
 ## Platzaufteilung (Bitte an „bauwerke“ und „gelaende“)
 
@@ -31,3 +31,26 @@ Felsen, Bambus, Pfosten und Sora baue ich selbst, samt Kollision.
   `balance`: Standbein rechts, `beat` 0..1 = Neigung ganz links bis ganz rechts (0,5 = im Lot).
   `pull`: 0 = greifen, 1 = ganz hochgezogen. `block`: 0..0,5 rechts, 0,5..1 links. `fall`: 0 = stolpern, 1 = liegt.
 - Kamera: `stage.shot` gilt ab dem Frame, in dem es gesetzt ist; ich verändere `eye`, `look` und `fov` jeden Frame.
+
+## Prüfungen (`src/dojo/exams.ts`), Stand 22.12.2026
+
+Alle zehn (1–10) laufen: Satz und Vormachen, Scheitern, zwei bis drei Bilder „die Tage danach“, Prüfung, Gelingen, Namensbrett.
+
+| Prüfung | Ort | Eingabe |
+| --- | --- | --- |
+| Nachbild | Hof, Sora mit Holzschwert | fünfmal im letzten Moment ausweichen |
+| Zweiter Atem | Wasserfall | halten und loslassen |
+| Doppelsprung | Pfosten im Hof | springen, oben noch einmal |
+| Windparade | Drehende Puppe | im Takt parieren, drei und fünf |
+| Luftwirbel | Balancepfahl, Laternen | links, rechts, hoch |
+| Drachenlanze (Akane) | Bambusbahn | halten, im hellen Ring loslassen |
+| Blütensturm | fünf Strohbündel im Hof | schneiden, wenn der Kreis ein Bündel berührt |
+| Erdenbrecher | Hebesteine | schwer halten, im hellen Ring loslassen |
+| Zeitfaden | Schlagpfosten | warten, bis der Faden golden glüht |
+| Sturmschritt | fünf Orte im Haus | jedes Mal eine andere Taste |
+
+- Fehlversuche wiederholen nur die eine Eingabe. Nach drei Fehlern wachsen die Fenster, später zählt bei Ringen jede Taste.
+- Neu an Geräten: `water.gale`, `stones.bounce`, `yard.cut`. Das Tageslicht (`panel.day`) liegt jetzt außerhalb von `#dojo`, vorher wirkte es nur wie Milchglas.
+- Geprüft (WebGL, simulierte Tastatur, feste Schritte): jede Prüfung bis `skill:learned`, auch mit sechs ausgelassenen Eingaben; Abbruch räumt auf.
+  Ohne Fehler dauern sie 35 bis 43 s. Danach nur noch kleine Kamera- und Textkorrekturen.
+- Ungetestet: Touch, Gamepad, WebGPU, der Weg über die Geschichte.

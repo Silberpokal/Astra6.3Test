@@ -18,6 +18,7 @@ export interface Court {
   top(i:number,out?:T.Vector3):T.Vector3
   /** Strohbündel auf den Pfosten; `cutAll` schneidet sie rundum. */
   bundles(on:boolean):void
+  cut(i:number):void
   cutAll():void
   lower(at?:number):void
   /** Schwertarm der Lehrerin: raise 0..1 = ausgeholt, cut 0..1 = durchgezogen. */
@@ -80,6 +81,12 @@ export function court(k:Kit):Court {
       shoulder.rotation.set(lift,s*-.34+(i?-.1:.12)-.4*guard*s,s*(.12+.12*up),'YXZ')
       elbow.rotation.x=bend
     })
+  }
+
+  function slice(i:number) {
+    const p=list[i]
+    p.cut=0
+    k.sparks.burst('shard',base.x+p.x,base.y+p.h+.5,base.z+p.z,9,{color:0xe8cc88,shine:1,speed:3,up:1.4,size:.08,life:.9})
   }
 
   let progress=0
@@ -261,8 +268,9 @@ export function court(k:Kit):Court {
   }
   return {leap,spar,raise,top,lower,arm,bokken:holdSword,
     bundles(on) {bundled=on;for(const p of list) p.cut=-1},
+    cut:slice,
     cutAll() {
-      for(const p of list) if(p.h>.1) {p.cut=0;k.sparks.burst('shard',base.x+p.x,base.y+p.h+.5,base.z+p.z,9,{color:0xe8cc88,shine:1,speed:3,up:1.4,size:.08,life:.9})}
+      list.forEach((p,i)=>{if(p.h>.1 && p.cut<0) slice(i)})
       k.sound.cut(1.3)
     }}
 }

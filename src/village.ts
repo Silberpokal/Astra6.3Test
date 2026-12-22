@@ -213,6 +213,8 @@ export function village(scene:T.Scene){
     const p=traveler.value
     for(const mesh of batches) mesh.count=0
     for(const [i,{x,z,role,look,rx=0,rz=0}] of people.entries()){
+      // Yuna, Ren und Sora kommen als Figuren aus der Geschichte.
+      if(i<villagers.length) continue
       if((x-p.x)**2+(z-p.z)**2>108**2) continue
       const [body,face,arm,boot]=models[look]
       const child=role==='child',smith=role==='smith',post=role==='post'||role==='host'

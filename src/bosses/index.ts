@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
-import type * as T from 'three/webgpu'
+import * as T from 'three/webgpu'
 import type R from '@dimforge/rapier3d-compat'
 import type { Combat } from '../combat'
 import { type BossView, emit, on, regions, stage } from '../contracts'
 import type { Hero } from '../player'
 import { sites } from '../sites'
 import { wildHeight } from '../biomes'
+import { shaders } from '../gentle'
 import { type Boss, type BossFactory, fieldRadius } from './kit'
 import { hazards } from './shared-hazards'
 import { sparks } from './shared-sparks'
@@ -21,13 +22,14 @@ names.forEach((name,i)=>{
   if(load) roster[i]=async()=>(await load()).create
 })
 
-type Act='idle'|'loading'|'intro'|'fight'|'turn'|'outro'|'leave'
+type Act='idle'|'loading'|'warm'|'intro'|'fight'|'turn'|'outro'|'leave'
 const away=fieldRadius+10
 
 export function bosses(scene:T.Scene,world:R.World,battle:Combat,hero:Hero) {
   const grains=sparks(scene),danger=hazards(scene,battle,hero.position,grains),text=lettering()
   let act:Act='idle',boss:Boss|null=null,view:BossView|null=null
-  let time=0,shown=1,outside=0,warned=false,skip=false,calm=0,request=0
+  let time=0,shown=1,outside=0,warned=false,skip=false,calm=0,request=0,steady=0,look=0
+  let undo:(()=>void)[]=[]
 
   function enter(next:Act) {act=next;time=0;skip=false}
   /** Szenen gehören der Kamera: Nami steht, nichts ist gefährlich. */
@@ -39,6 +41,7 @@ export function bosses(scene:T.Scene,world:R.World,battle:Combat,hero:Hero) {
     hero.input.clear()
   }
   function free() {
+    cover()
     boss?.dispose()
     boss=null
     danger.clear()
@@ -79,10 +82,16 @@ export function bosses(scene:T.Scene,world:R.World,battle:Combat,hero:Hero) {
       grains.ground(y)
       grains.show(true)
       text.open(regions[index].boss,regions[index].color)
+      text.curtain(true)
+      // Ein Bild lang Zeit für den Vorhang, bevor das Modell entsteht.
+      await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+      if(ticket!==request) return
+      const before=new Set(scene.children)
       boss=create({scene,world,battle,arena:{x,y,z,radius:fieldRadius},player:hero.position,view,hazards:danger,sparks:grains,
         say:(line,speaker=name)=>text.say(line,speaker),card:text.card,
         slow(factor,seconds){stage.slow=factor;calm=seconds}})
       danger.bind(y,boss)
+      expose(before)
     } catch(error) {
       console.error(`Boss ${names[index]}`,error)
       view=null
@@ -95,10 +104,28 @@ export function bosses(scene:T.Scene,world:R.World,battle:Combat,hero:Hero) {
     warned=false
     stage.boss=view
     stage.mode='boss'
-    enter('intro')
+    enter('warm')
+    steady=0
     film(true)
     emit('boss:start',{index})
   }
+  /** Zeigt für ein paar verdeckte Bilder auch, was erst im Kampf sichtbar wird, damit seine Shader schon fertig sind. */
+  function expose(before:Set<T.Object3D>) {
+    const nothing=new T.Matrix4().makeScale(0,0,0)
+    for(const child of scene.children) if(!before.has(child)) child.traverse(object=>{
+      if(!object.visible) {
+        object.visible=true
+        undo.push(()=>{object.visible=false})
+      }
+      if(object instanceof T.InstancedMesh && object.count===0) {
+        object.setMatrixAt(0,nothing)
+        object.count=1
+        object.instanceMatrix.needsUpdate=true
+        undo.push(()=>{object.count=0})
+      }
+    })
+  }
+  function cover() {for(const back of undo) back();undo=[]}
   on('ask:boss',({index})=>{void begin(index)})
   on('player:down',()=>{if(boss && (act==='fight' || act==='turn')) end('defeat')})
 
@@ -156,7 +183,27 @@ export function bosses(scene:T.Scene,world:R.World,battle:Combat,hero:Hero) {
     const real=dt/Math.max(.02,stage.slow)
     if(calm>0 && (calm-=real)<=0) stage.slow=1
     text.update(real)
-    if(act==='idle' || act==='loading') return
+    if(act==='idle') {
+      // Naht eine Arena, liegt der Code des Bosses schon bereit.
+      if((look-=real)<0) {
+        look=.7
+        for(const i in roster) if(Math.hypot(hero.position.x-sites[i].x,hero.position.z-sites[i].z)<220) void roster[i]!().catch(()=>{})
+      }
+      return
+    }
+    if(act==='loading') return
+    if(act==='warm') {
+      hero.input.clear()
+      if(time===0) boss!.intro(0,0)
+      time+=real
+      steady=shaders.ready?steady+1:0
+      if(time>.35 && steady>5 || time>7) {
+        cover()
+        text.curtain(false)
+        enter('intro')
+      }
+      return
+    }
     if(act==='intro') {if(scenery(boss!.intro.bind(boss),dt)) resume()}
     else if(act==='turn') {if(scenery((s,d)=>boss!.turn!(shown,s,d),dt)) resume()}
     else if(act==='outro') {if(scenery(boss!.outro.bind(boss),dt)) {end('victory');return}}

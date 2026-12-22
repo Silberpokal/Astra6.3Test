@@ -357,10 +357,30 @@ export function squash(out:Figure,amount:number,heavy:number) {
 const saddle=figure({oy:.45,tp:.12,hp:-.06,B:{fx:.5,fy:.17,fz:.1,out:.35,knee:.62,toe:.1,ax:.82,ay:.05,az:.16,el:.5,wr:.1}})
 const glide=figure({oy:.4,oz:-.1,pp:.22,tp:.62,hp:-.74,B:{fx:.5,fy:.24,fz:-.2,out:.3,knee:.5,toe:-.5,ax:1.5,ay:.02,az:.12,el:.34,wr:.1}})
 const hover=figure({oy:.47,tp:-.04,B:{fx:.5,fy:.15,fz:.14,out:.35,knee:.62,toe:.15,ax:.6,az:.26,el:.7,wr:.2}})
-export function ride(out:Figure,fast:number,climb:number) {
+/** Sturzflug: flach an den Hals gedrückt. */
+const swoopPose=figure({oy:.36,oz:.1,pp:.42,tp:.86,hp:-1.02,B:{fx:.47,fy:.3,fz:-.3,out:.24,knee:.42,toe:-.7,ax:1.75,ay:.05,az:.08,el:.5,wr:.1}})
+/** Ruhiges Gleiten: Arme ausgebreitet, Gesicht in den Wind. */
+const soarPose=figure({oy:.46,tp:-.1,hp:.12,B:{fx:.5,fy:.15,fz:.08,out:.35,knee:.6,toe:.1,ax:.1,ay:0,az:1.42,el:.14,wr:.1}})
+export type Seat={bank:number,swoop:number,surge:number,free:number,beat:number,t:number}
+/** Reiterin: wechselt mit Tempo und Lage, federt mit dem Flügelschlag und legt sich in die Kurve. */
+export function ride(out:Figure,fast:number,climb:number,s?:Seat) {
   out.set(hover)
   blend(out,saddle,smooth(fast,.05,.35))
   blend(out,glide,smooth(fast,.4,1))
+  if(s) {
+    blend(out,soarPose,s.free)
+    blend(out,swoopPose,Math.max(s.swoop,s.surge*.45))
+    out[C.oy]-=.035*s.beat
+    out[C.tp]+=.05*s.beat-.12*s.surge
+    out[C.hp]-=.05*s.beat
+    out[C.tr]+=.3*s.bank
+    out[C.ox]-=.07*s.bank
+    // Der Blick geht der Kurve voraus und bleibt waagerecht.
+    out[C.hr]-=.42*s.bank
+    out[C.hw]+=.5*s.bank
+    out[C.tw]+=.16*s.bank
+    for(const n of [-1,1]) out[side(n)+P.az]+=.12*Math.max(0,n*-s.bank)+s.free*.07*Math.sin(s.t*2.1+n)
+  }
   out[C.tp]+=climb*.35
   out[C.hp]-=climb*.2
 }

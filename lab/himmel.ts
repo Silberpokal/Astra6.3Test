@@ -45,7 +45,7 @@ function tick(dt:number) {
   stream.update(traveler.value,dt)
   light.update(dt)
   post.projectSun()
-  post.pipeline.render()
+  post.render()
 }
 function frame(now:number) {
   const real=(now-last)/1000

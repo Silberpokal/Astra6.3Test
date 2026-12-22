@@ -13,5 +13,5 @@ export function* growHamlet(scene:T.Scene,world:R.World|null,site:Hamlet,land:(x
   const kit=new Kit(site.x,site.z,land,Math.abs(site.x*7+site.z*13)+5)
   yield* towns[site.style](kit,site)
   yield
-  return kit.raise(scene,world,stuff(site.biome),{far:620,near:170})
+  return yield* kit.erect(scene,world,stuff(site.biome),{far:620,near:170})
 }

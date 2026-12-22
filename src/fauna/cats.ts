@@ -123,14 +123,13 @@ const fox:Plan={
   muzzle:[0,.52,.55],drop:.265,seat:.21,supple:1,curve:.02,perk:-.1,lift:.07,stoop:.14,skull:1.2
 }
 const foxRig=quad(fox)
-export const fuchs:Kind={
-  name:'Fuchs',biome:0,...foxRig,size:[1,1.15],radius:.35,
-  ways:{move:'ground',walk:.95,run:8,herd:[1,3],space:2.2,fear:6,curious:.9,range:30,slope:.95,
-    mood:{sit:1.6,rest:1.4,roam:3.2,watch:1.2,play:2,graze:.6}},
-  sculpt(q) {
+type FoxLook={top:number,low:number,ink:number,mark:number,sock:number,bib:number,tip:number,ear:number,iris:number,
+  /** Leuchten von Pfoten und Schwanzspitze. */
+  ember:number}
+const foxes=(o:FoxLook)=>(q:number)=>{
     const c=new Clay(q)
-    const pelt=coat({top:0xd4551c,low:0xfff1dc,at:-.42,soft:.5,ink:0x9c3410,mark:.4,grain:.45})
-    const body=then(pelt,over(0x2a1a1c,d=>fade(d.y,.2,.09)),over(0xfff4e2,d=>fade(d.z,.2,.28)*fade(d.nz,.1,.7)))
+    const pelt=coat({top:o.top,low:o.low,at:-.42,soft:.5,ink:o.ink,mark:o.mark,grain:.45})
+    const body=then(pelt,over(o.sock,d=>fade(d.y,.2,.09),o.ember),over(o.bib,d=>fade(d.z,.2,.28)*fade(d.nz,.1,.7)))
     const trunk=c.loft([
       [0,.4,-.37,.045,.05,0],[0,.4,-.31,.078,.092,0],[0,.39,-.2,.086,.104,0],[0,.38,-.06,.08,.095,.5],[0,.38,.07,.086,.106,1],[0,.395,.16,.084,.11,1],
       [0,.44,.23,.066,.09,1.8],[0,.505,.28,.056,.072,2.7],[0,.555,.32,.054,.062,3.7]
@@ -138,21 +137,32 @@ export const fuchs:Kind={
     limbs(c,fox,trunk,body,[[.042,.076],[.036,.05],[.025,.032],[.02,.024],[.019,.022],[.018,.021],[.021,.024]],
       [[.052,.1],[.046,.072],[.029,.04],[.02,.026],[.019,.026],[.018,.022],[.021,.025]],{paw:.027,color:0x1a1213})
     const brush=c.loft([[0,.415,-.33,.03,.03,8],[0,.4,-.42,.05,.05,8.3],[0,.35,-.57,.1,.098,9.3],[0,.31,-.72,.112,.106,10.4],[0,.3,-.86,.078,.072,11],[0,.31,-.95,.012,.012,11]],
-      {brush:then(pelt,over(0xfff6e6,d=>fade(d.s,.72,.82))),sides:12,steps:4,wrap:[3,3]})
+      {brush:then(pelt,over(o.tip,d=>fade(d.s,.72,.82),o.ember*1.3)),sides:12,steps:4,wrap:[3,3]})
     c.fluff(brush,{count:100,length:[.05,.1],width:.014,flow:[0,-.1,-1],lift:.42,seed:4})
-    const face=then(pelt,over(0xfff6e6,d=>fade(d.ny,.1,-.3)*fade(d.z,.36,.43)+fade(d.z,.42,.47)*fade(Math.abs(d.x),.018,.034)*fade(d.ny,.75,.4)))
+    const face=then(pelt,over(o.bib,d=>fade(d.ny,.1,-.3)*fade(d.z,.36,.43)+fade(d.z,.42,.47)*fade(Math.abs(d.x),.018,.034)*fade(d.ny,.75,.4)))
     c.loft([[0,.565,.28,.046,.05,4],[0,.59,.335,.078,.072,4],[0,.585,.39,.074,.066,4],[0,.556,.44,.042,.042,4],[0,.54,.49,.026,.027,4],[0,.533,.53,.018,.018,4]],{brush:face,sides:14,steps:3})
     c.ball([0,.541,.544],[.013,.011,.01],4,flat(0x1c1216,{grain:0}),{sides:7})
     for(const s of [1,-1]){
       const i=s>0?0:1
-      c.eye([s*.05,.598,.42],.0165,5,{iris:0xc77a1e,out:[s*.7,.08,.8],tall:.95})
-      c.leaf([s*.046,.64,.335],[s*.075,.78,.315],.04,[s*.25,-.05,1],6+i,then(pelt,over(0x23161a,d=>fade(d.s,.45,.7))),{camber:-.6,root:.95,peak:.14})
+      c.eye([s*.05,.598,.42],.0165,5,{iris:o.iris,glow:o.ember,out:[s*.7,.08,.8],tall:.95})
+      c.leaf([s*.046,.64,.335],[s*.075,.78,.315],.04,[s*.25,-.05,1],6+i,then(pelt,over(o.ear,d=>fade(d.s,.45,.7))),{camber:-.6,root:.95,peak:.14})
       c.leaf([s*.05,.645,.342],[s*.074,.755,.323],.027,[s*.25,-.05,1],6+i,flat(0xffe9d2,{grain:.4}),{camber:-.6,root:.95,peak:.14})
     }
-    c.fluff(trunk,{count:46,length:[.04,.075],width:.012,flow:[0,-1,-.2],lift:.4,seed:6,tip:0xffffff,where:(_x,y,z,_n,nz)=>fade(z,.18,.26)*fade(nz,0,.5)*fade(y,.52,.46)})
+    c.fluff(trunk,{count:46,length:[.04,.075],width:.012,flow:[0,-1,-.2],lift:.4,seed:6,tip:o.bib,where:(_x,y,z,_n,nz)=>fade(z,.18,.26)*fade(nz,0,.5)*fade(y,.52,.46)})
     void tail
     return c
-  },
+}
+export const fuchs:Kind={
+  name:'Fuchs',biome:0,...foxRig,size:[1,1.15],radius:.35,
+  ways:{move:'ground',walk:.95,run:8,herd:[1,3],space:2.2,fear:6,curious:.9,range:30,slope:.95,
+    mood:{sit:1.6,rest:1.4,roam:3.2,watch:1.2,play:2,graze:.6}},
+  sculpt:foxes({top:0xd4551c,low:0xfff1dc,ink:0x9c3410,mark:.4,sock:0x2a1a1c,bib:0xfff4e2,tip:0xfff6e6,ear:0x23161a,iris:0xc77a1e,ember:0}),
   pose:foxRig.pose
+}
+/** Glutfuchs: Asche im Fell, Glut in Pfoten und Schwanz. */
+export const glutfuchs:Kind={
+  ...fuchs,name:'Glutfuchs',biome:1,size:[1.05,1.22],
+  ways:{...fuchs.ways,herd:[1,3],curious:.6,fear:6.5},
+  sculpt:foxes({top:0x3a2d31,low:0x7d4a3a,ink:0x150e12,mark:.6,sock:0xff6a1e,bib:0xc9a08c,tip:0xffa53a,ear:0xff7a2a,iris:0xffd24a,ember:.9})
 }
 export type { Brush, Cut }

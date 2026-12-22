@@ -8,6 +8,8 @@ import type { Combat } from './combat'
 import type { Save } from './campaign'
 import { gesture } from './choreography'
 import { equipment } from './armory'
+import { sound } from './chimes'
+import { dragon as dragonBody } from './momo'
 import { emit, playable, type PoseName, type Shot, skill, stage } from './contracts'
 import { windTrails } from './resonance'
 import { controls } from './controls'
@@ -21,7 +23,7 @@ const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 const approach=(from:number,to:number,by:number)=>from<to?Math.min(to,from+by):Math.max(to,from-by)
 
 function costumes() {
-  const beat=uniform(0),speed=uniform(0),flare=uniform(0)
+  const speed=uniform(0),flare=uniform(0),gale=uniform(0)
   const p=positionGeometry
   const cloth=sample(vec2(p.x.add(p.z),p.y).mul(3.6))
   const view=cameraPosition.sub(positionWorld).normalize()
@@ -34,13 +36,13 @@ function costumes() {
     m.emissiveNode=gold.mul(.83).add(vertexColor().rgb.mul(.058))
     return m
   }
-  const coat=fabric(.035),jade=fabric(.124),silk=fabric(.12),wing=fabric(.15)
+  const coat=fabric(.035),silk=fabric(.12),cape=fabric(.06)
   const flicker=clock.mul(6.9).sub(p.z.mul(8))
   const ribbon=p.z.mul(speed.mul(.5).add(.66))
   silk.positionNode=p.add(vec3(sin(flicker.mul(.71)).mul(.15),sin(flicker).mul(.083),0).mul(ribbon))
-  const span=p.x.abs().mul(.67)
-  const flex=sin(beat.sub(span.mul(1.95)).sub(p.z.mul(1.64))).mul(span.pow(2))
-  wing.positionNode=p.add(vec3(0,flex.mul(.26),speed.mul(span).mul(.16)))
+  // Der Umhang schlägt vom Saum her, im Fahrtwind schneller und flacher.
+  const drop=p.y.negate().max(0),rush=clock.mul(gale.mul(9).add(3.4)).sub(drop.mul(gale.mul(5).add(5)))
+  cape.positionNode=p.add(vec3(sin(rush.mul(.6)).mul(.05),0,sin(rush.add(p.x.mul(5))).mul(gale.mul(.1).add(.035))).mul(drop.mul(drop).mul(2.2)))
 
   // Ellbogen, Knöchel und Rock biegt der Vertexshader; die Werte stehen je Teil in userData.flex.
   const state=uniform(new T.Vector4()).onObjectUpdate(({object})=>(object?.userData.flex as T.Vector4|undefined) ?? undefined)
@@ -72,7 +74,7 @@ function costumes() {
     const wave=sin(clock.mul(17).add(p.x.mul(21)).add(p.z.mul(17))).mul(flare).mul(low).mul(.02)
     return q.add(vec3(p.x.mul(wide),flare.mul(low).mul(.13).add(wave),p.z.mul(wide).mul(.6)))
   })()
-  return {coat,jade,silk,wing,sleeve,boot,skirt,beat,speed,flare}
+  return {coat,silk,cape,sleeve,boot,skirt,speed,flare,gale}
 }
 
 /** Lange Dreiecke quer teilen, damit sich Stoff biegen kann. Gemeinsame Kanten teilen sich gleich, also ohne Risse. */
@@ -142,8 +144,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
       if(/^(Sleeve|Knee|Coat)/.test(o.name)) o.geometry=refine(o.geometry,o.name==='Coat'?.075:.05,o.name==='Coat'?.02:9)
       else o.geometry.computeVertexNormals()
       if(o.name.startsWith('Silk')) o.material=materials.silk
-      else if(o.name.startsWith('Wing')) o.material=materials.wing
-      else if(/^(Momo|Muzzle|Ear|Fore|Hind|Tail)/.test(o.name)) o.material=materials.jade
+      else if(o.name==='Cape') o.material=materials.cape
       else if(o.name.startsWith('Sleeve')) o.material=materials.sleeve
       else if(o.name.startsWith('Knee')) o.material=materials.boot
       else if(o.name==='Coat') o.material=materials.skirt
@@ -159,16 +160,16 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   }
   const body3d=puppet(joint)
   const {coat}=body3d
-  const momo=joint('Momo'),muzzle=joint('Muzzle'),eyes=joint('Eyes'),dragonEyes=joint('DragonEyes')
+  const momo=joint('Momo'),eyes=joint('Eyes'),hat=joint('Hat'),mantle=joint('Cape'),pony=[0,1,2,3].map(i=>joint(`Pony${i}`))
+  const drake=dragonBody(momo)
   const limbs=body3d.parts.map(part=>{
     const {s,forearm}=part,palm=new T.Object3D()
     palm.position.y=-.528
     forearm.add(palm)
     // Die Lichtspur rechnet mit dem gestreckten Arm; der Unterarm hat dieselben Koordinaten.
-    return {...part,palm,seal:equipment(forearm,coat,s),silk:joint(`Silk${s}`),wing:joint(`Wing${s}`),ear:joint(`Ear${s}`),fore:joint(`Fore${s}`),hind:joint(`Hind${s}`)}
+    return {...part,palm,seal:equipment(forearm,coat,s),silk:joint(`Silk${s}`)}
   })
-  const tail=Array.from({length:8},(_,i)=>joint(`Tail${i}`))
-  const trails=windTrails(scene,battle,save,rig,muzzle,limbs.map(l=>({s:l.s,sleeve:l.forearm,wing:l.wing})))
+  const trails=windTrails(scene,battle,save,rig,drake.mouth,limbs.map((l,i)=>({s:l.s,sleeve:l.forearm,wing:drake.wingtips[i]})))
   const fight=battle.state,{intent,motion}=battle
 
   const shade=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,color:0x27172e})
@@ -204,6 +205,8 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   let accumulator=0
   let flying=false,landing=false,launch=0,grounded=true,coyote=0,hop=0,jumping=false,hops=0,sliding=0
   let direction=0,faceGoal:number|null=null,bank=0,wingsFree=true
+  // Flug: Antritt, Fassrolle, Sturz und wie lange Nami schon ruhig gleitet.
+  let surge=0,eager=false,rested=0,twirl=-1,twist=1,swoop=0,ease=0,pitchRide=0,hatDown=0
   let mount=0,cycle=0,air=0,pace=0,spring=0,springV=0,heavy=0,stun=0,roll=-1,flip=-1,lead=1
   let climb:{t:number,time:number,from:T.Vector3,to:T.Vector3,vault:boolean}|null=null
   let offset=0,beat=0,effort=0,drawn=1,tense=0,strafe=0,lean=0,slope=0,fastFlight=0,peak=0
@@ -248,7 +251,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     input.clear()
     battle.reset()
     input.view.yaw=direction=launch=mount=0
-    input.view.pitch=.16
+    input.view.pitch=.16;input.view.roll=input.view.swing=0
     at.set(x,floor(x,z)+.05,z)
     settle()
     world.step()
@@ -396,11 +399,20 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     // Blick deutlich nach unten oder oben und vorwärts: Sturzflug und Steigflug.
     const dive=held.forward>.2?smooth(pitch,.42,1.05)-smooth(-pitch,.06,.55):0
     const cruise=held.fast?mix(27,50,high):15.5
-    const speed=cruise*(1+.34*Math.max(0,dive)-.16*Math.max(0,-dive))*(landing?.45:1)
+    // Losrasen beginnt mit einem kräftigen Flügelschlag.
+    rested=Math.max(0,rested-step)
+    if(held.fast && !eager && active && rested<=0 && !landing) kick(1)
+    eager=held.fast
+    surge=Math.max(0,surge-step*.85)
+    swoop=damp(swoop,landing?0:smooth(dive,.15,.8),4,step)
+    const calm=!held.fast && !landing && clear>16 && Math.abs(held.rise)<.1 && now0()>9 && surge<=0 && Math.abs(bank)<.4
+    ease=calm?Math.min(6,ease+step):Math.max(0,Math.min(ease,4.4)-step*3)
+    const speed=cruise*(1+.42*Math.max(0,dive)-.16*Math.max(0,-dive)+.34*surge)*(landing?.45:1)
     if(goal) wanted.copy(wish).multiplyScalar(goal.speed)
     else wanted.copy(wish).multiplyScalar(speed)
     const now=Math.hypot(v.x,v.z),target=Math.hypot(wanted.x,wanted.z)
-    const grip=target>now?1.9:active?1.3:2.1
+    // Schwung aus dem Sturzflug trägt noch lange weiter.
+    const grip=target>now?2+2.4*surge:active?.62:1.9
     // Richtung schneller als Tempo: Momo legt sich in die Kurve und trägt seinen Schwung hindurch.
     if(active && now>4) {
       const from=Math.atan2(v.x,-v.z),turn=wrap(Math.atan2(wanted.x,-wanted.z)-from)
@@ -423,6 +435,26 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const roof=Math.max(300,floor(at.x,at.z)+110)
     v.y=Math.min(v.y,Math.max(0,roof-at.y)*1.4)
     wanted.copy(v)
+  }
+
+  const now0=()=>Math.hypot(v.x,v.z)
+  function kick(power:number) {
+    surge=power
+    rested=1.6
+    beat=Math.ceil(beat/(2*Math.PI))*2*Math.PI-.4
+    const push=9*power
+    v.x+=Math.sin(direction)*push;v.z-=Math.cos(direction)*push
+    stage.shake=Math.max(stage.shake,.07*power)
+    sound.gust(1.5,.85*power,980)
+  }
+  /** Fassrolle im Flug: weicht zur Seite aus und gibt Schwung. */
+  function trick() {
+    if(!flying || landing || twirl>=0 || mount<.8) return
+    const side=wish.x*Math.cos(direction)+wish.z*Math.sin(direction)
+    twist=Math.abs(side)>.2?Math.sign(side):-twist
+    twirl=0
+    v.x+=Math.cos(direction)*twist*13;v.z+=Math.sin(direction)*twist*13
+    kick(.8)
   }
 
   function stepBody() {
@@ -526,7 +558,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     if(turn!==null) {
       const angle=wrap(turn-direction)
       direction=wrap(direction+angle*(1-Math.exp(-rate*step)))
-      bank=damp(bank,clamp(-angle*(flying?1:.8),-.75,.75)*smooth(flat,flying?3:2,flying?18:8),flying?3.6:7,step)
+      bank=damp(bank,flying?clamp(-angle*2.6,-1.12,1.12)*smooth(flat,3,18):clamp(-angle*.8,-.75,.75)*smooth(flat,2,8),flying?3.4:7,step)
     } else bank=damp(bank,0,5,step)
 
     const fx=Math.sin(direction),fz=-Math.cos(direction)
@@ -545,10 +577,13 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     // Feder in Beinen und Rumpf nach der Landung.
     springV+=(-spring*320-springV*24)*step
     spring=clamp(spring+springV*step,-.16,.95)
+    if(twirl>=0) {twirl+=step/.78;if(twirl>=1 || !flying) twirl=-1}
+    if(!flying) {surge=Math.max(0,surge-step*3);swoop=damp(swoop,0,6,step);ease=0}
+    pitchRide=damp(pitchRide,flying && !landing?clamp(Math.atan2(velocity.y,Math.max(flat,7))*.92,-1.05,.72)*smooth(flat,2,12):0,5,step)
     fastFlight=damp(fastFlight,smooth(flat,9,30),3,step)
     drawn=approach(drawn,api.armed && !stage.pose && !climb?1:0,step*7)
-    effort=damp(effort,clamp(1-flat*.03+velocity.y*.075+Math.abs(bank)*.5,.14,1),4,step)
-    beat+=step*(4.15+effort*4.6)
+    effort=damp(effort,clamp(1-flat*.032+velocity.y*.07+Math.abs(bank)*.25+surge*.9,.1,1),4,step)
+    beat+=step*(3.1+effort*(mount>.5?3.9:6.4)+surge*3.4)
   }
 
   // ---------- Bild ----------
@@ -609,7 +644,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
       key='climb'
     }
     if(mount>.01) {
-      ride(layer,fastFlight,clamp(velocity.y*.024,-.5,.5))
+      ride(layer,fastFlight,0,{bank,swoop,surge,free:smooth(ease,3,4.4),beat:Math.cos(beat+.35*Math.sin(beat))*effort,t})
       blend(target,layer,smooth(mount,0,1))
       target[C.oy]+=.22*Math.sin(Math.PI*mount)
     }
@@ -675,8 +710,19 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const falling=air*smooth(-velocity.y,2,16)
     materials.flare.value=damp(materials.flare.value,falling+.35*mount*fastFlight+.5*Number(roll>=0)+Math.min(.7,Math.abs(a.spin)*a.drive*.6),9,dt)
     eyes.scale.y=blink(t)*(1-.91*hurt)*(lastPose==='meditate' && poseWeight>.5?.08:1)
-    for(const {s,silk} of limbs) silk.rotation.set(.63-.5*smooth(pace,1,8)-1.15*falling+.084*Math.cos(5*t+s)+.38*a.tuck,
+    for(const {s,silk} of limbs) silk.rotation.set(.63-.5*smooth(pace,1,8)+mount*(figureNow[C.tp]+figureNow[C.pp])*.95-1.15*falling+.084*Math.cos(5*t+s)+.38*a.tuck,
       s*.23+.14*Math.sin(3.1*t+s)-bank*.4-.5*figureNow[C.tw],.32*s-.3*figureNow[C.tw])
+    // Fahrtwind: Der Hut rutscht am Band in den Nacken, Zopf und Umhang wehen nach hinten.
+    const gale=Math.max(smooth(pace,3,9)*.5,mount*smooth(pace,6,30)),stoop=figureNow[C.tp]+figureNow[C.hp]
+    hatDown=damp(hatDown,mount*smooth(pace,19,27)>.5?1:0,hatDown>.5?3.4:5,dt)
+    const h=smooth(hatDown,0,1)
+    hat.position.set(0,-.27*h+.12*Math.sin(Math.PI*h),.3*h+.05*Math.sin(t*13)*h*gale)
+    hat.rotation.set(-1.32*h+.05*Math.sin(t*11)*h,0,.07*Math.sin(t*7.3)*h)
+    materials.gale.value=damp(materials.gale.value,gale,5,dt)
+    mantle.rotation.set(-(.1+.5*smooth(pace,2,9)*(1-mount)+mount*Math.max(-.2,.35+1.05*smooth(pace,6,26)-(figureNow[C.tp]+figureNow[C.pp])*.95)+1.1*falling)+Math.max(0,figureNow[C.tp])*.55*(1-mount)+.05*Math.sin(t*2.3),0,-bank*.16+.03*Math.sin(t*1.9))
+    for(const [i,part] of pony.entries())
+      part.rotation.set(-(i?.1:.24)-gale*(i?.2:1.02)+(i?0:Math.min(0,stoop)*-.4)+(.05+.09*gale)*Math.sin(t*(4+7*gale)-i*.9),0,
+        -bank*.16+(.04+.07*gale)*Math.sin(t*(3+5*gale)-i*.8+.7)-(i?0:.4*figureNow[C.hw]*gale))
     return a
   }
 
@@ -687,8 +733,8 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const cast=a.summon?a.drive:0,call=a.call
     // Momo folgt an einer weichen Feder neben der Schulter und bleibt in Kurven zurück.
     const c=Math.cos(direction),s=Math.sin(direction)
-    const x=-1.02+.26*cast+.1*Math.sin(t*1.37)-.12*tense/4+.5*fear,z=.42+.14*Math.cos(t*1.69)+.2*smooth(pace,2,8)-.9*cast+.45*fear
-    const y=1.42+.1*Math.sin(t*3.17)+.8*call-.72*weak-.3*sad+.3*joy*Math.abs(Math.sin(t*5.2))+.18*roar
+    const x=-1.3+.26*cast+.1*Math.sin(t*1.37)-.12*tense/4+.5*fear,z=.42+.14*Math.cos(t*1.69)+.2*smooth(pace,2,8)-.9*cast+.45*fear
+    const y=1.5+.1*Math.sin(t*3.17)+.8*call-.72*weak-.3*sad+.3*joy*Math.abs(Math.sin(t*5.2))+.18*roar
     tmp.set(p.x+x*c-z*s,p.y+y,p.z+x*s+z*c)
     if(!drift.ready) {drift.place.copy(tmp);drift.speed.set(0,0,0);drift.yaw=direction;drift.ready=true}
     const stiff=mix(34,400,ride),calm=mix(8.6,40,ride)
@@ -704,40 +750,23 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const u=drift.place.x-p.x,w=drift.place.z-p.z,hoverY=Math.sin(t*2.64)*.047-effort*Math.sin(beat-.66)*.069
     const liftOff=4*ride*apart
     momo.position.set((u*c+w*s)*apart,mix(drift.place.y-p.y,.61+hoverY,ride)+.18*liftOff,(-u*s+w*c)*apart)
-    momo.scale.setScalar(.28+.72*Math.sqrt(ride)+.25*call*apart+.05*roar*apart)
-    const rise=clamp(velocity.y*.026,-.55,.5)*ride,flare=landing?ride*(1-smooth(p.y-floor(p.x,p.z),.4,6)):0
-    momo.rotation.set(rise-.059*Math.sin(beat-.48)*effort+.21*flare+.32*call-.49*cast+.34*weak+.2*sad+.22*roar,
-      wrap(drift.yaw-direction)*-apart+.19*apart*Math.sin(t*1.54)*(1-call)+.18*bank-.21*cast,
-      -.26*bank*apart+.09*apart*Math.sin(t*1.37)+.3*joy*Math.sin(t*5.2)+.03*fear*Math.sin(t*31),'YXZ')
-    const breath=Math.sin(t*2.26+.19*Math.sin(t*.83))
-    muzzle.rotation.set(.078*breath-rise*.6-.21*flare-.13*call+.083*cast-.44*weak-.5*sad+.36*roar,
-      (.24*Math.cos(t*1.55)-.3*apart)*(1-.8*smooth(pace,1,5))*(1-tense/4)*(1-sad)+bank*.53+.2*fear*Math.sin(t*9),-.27*bank+.2*joy*Math.sin(t*2.6))
-    dragonEyes.scale.y=blink(t*1.23+.91)*(1-.69*(call-cast))*(1-.62*weak-.4*sad)*(1+.16*fear)
-    const flap=Math.sin(beat)+.16*Math.sin(beat*2),go=Math.max(ride*smooth(pace,3,16),apart*smooth(pace,1,6)*.6)
-    const power=effort*(1-.72*weak)
-    for(const {s,wing,ear,fore,hind} of limbs) {
-      wing.rotation.set(.14*flap*power+.08*call,-s*(.24*go+.15*flap-.31*flare+.5*weak),
-        s*(.014+(.14+.65*power)*flap*(1-call)+.69*call-.94*cast+.24*flare-.7*weak+.5*roar-.3*fear)-bank*.47)
-      wing.scale.x=1.12+.23*go+.17*call-.097*Math.max(0,flap)*effort
-      const twitch=Math.exp(-38*Math.sin(t*1.51+s*.14)**2)
-      ear.rotation.set(.49*go+.21*breath+.57*cast+.7*fear+.3*weak,0,s*(twitch*.38+.086*Math.cos(beat*.5)+.33*call+.3*joy-.55*sad-.4*fear))
-      fore.rotation.x=.44-.82*go+.24*Math.sin(beat-.6+s*.32)+.69*flare+.49*call+.4*joy*Math.sin(t*9+s)
-      hind.rotation.x=-.16-.77*go+.19*Math.sin(beat-1.66+s*.48)+.76*flare
-    }
-    const curl=weak+sad
-    for(let i=0;i<8;i++) tail[i].rotation.set(.073*Math.sin(beat*.68-i*.52)+.025-rise*.16+.14*call*Math.cos(i*.57)+.1*curl-.16*fear,
-      (.104+.2*joy)*Math.sin(t*(3+4*joy)-i*.51)*(1-.6*curl)+.17*bank+.15*cast*Math.sin(i*.58),0)
+    momo.scale.setScalar(.3+.72*Math.sqrt(ride)+.25*call*apart+.05*roar*apart)
+    const flare=landing?ride*(1-smooth(p.y-floor(p.x,p.z),.4,7)):0
+    momo.rotation.set(.16*call-.3*cast+.12*weak+.1*roar-.03*Math.sin(beat-.48)*effort,
+      wrap(drift.yaw-direction)*-apart+.19*apart*Math.sin(t*1.54)*(1-call),
+      -.26*bank*apart+.09*apart*Math.sin(t*1.37)+.22*joy*Math.sin(t*5.2)+.03*fear*Math.sin(t*31),'YXZ')
+    drake.update(dt,t,{ride,beat,effort,go:Math.max(ride*smooth(pace,3,16),apart*smooth(pace,1,6)*.5),
+      bank:bank*ride,climb:clamp(velocity.y*.03,-.8,.8)*ride,dive:ride*Math.max(swoop,twirl>=0?Math.sin(Math.PI*twirl)*.85:0),
+      surge:surge*ride,flare,call,cast,joy,fear,weak,roar,sad,blink:blink(t*1.23+.91)*(1-.6*weak-.4*sad)*(1+.12*fear)*(1-.25*joy)})
     materials.speed.value=smooth(pace,1,6)
-    materials.beat.value=beat
-    return rise
   }
   const carry=figure()
 
   // ---------- Kamera ----------
-  const eye={ready:false,pivot:new T.Vector3(),open:1,distance:6,frame:0,fov:52,lift:0}
+  const eye={ready:false,pivot:new T.Vector3(),open:1,distance:6,frame:0,fov:52,lift:0,wait:0,tilt:0,shift:new T.Vector3()}
   const scenePose={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52},game={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52}
   const from={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52,k:1,time:1}
-  const centre=new T.Vector3(),back=new T.Vector3(),rightward=new T.Vector3(),upward=new T.Vector3(),aimAt=new T.Vector3(),view=new T.Matrix4()
+  const centre=new T.Vector3(),back=new T.Vector3(),arm=new T.Vector3(),rightward=new T.Vector3(),upward=new T.Vector3(),aimAt=new T.Vector3(),view=new T.Matrix4()
   const ball=new R.Ball(.2)
   let take:Shot|null=null,swap=0,lastNow=0,quake=0
   // Dünne Stämme und Pfosten schieben die Kamera nicht; das Laub blendet sich dort selbst aus.
@@ -753,43 +782,73 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     if(camera.aspect>=1.25) return fov
     return clamp(2*Math.atan(half*1.25/Math.max(camera.aspect,.35)*least*.92)*180/Math.PI,fov,84)
   }
+  /** Unter `from` gibt der Winkel weich nach und endet bei `from-room`. */
+  const sag=(angle:number,from:number,room:number)=>angle>from?angle:from-room*(1-Math.exp((angle-from)/room))
+  /** Gegen null, höchstens um `most` je Bild. */
+  const ease0=(a:number,rate:number,most:number,dt:number)=>a-clamp(a-damp(a,0,rate,dt),-most,most)
+  const reachOut=(out:T.Vector3,yaw:number,pitch:number)=>out.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
+  /** Der Blick folgt allein der Maus. Nur der Standort weicht Boden, Wänden und Gegnern aus, deshalb gibt es nach oben und unten kein Ende. */
   function follow(dt:number) {
-    const {yaw}=input.view,ride=smooth(mount,0,1),flat=Math.hypot(velocity.x,velocity.z)
-    const height=mix(1.52-.5*heavy,1.75,ride)
-    if(!eye.ready) {eye.pivot.set(p.x,p.y+height,p.z);eye.open=1;eye.frame=0;eye.ready=true}
-    const tight=mix(17,15,ride)
-    eye.pivot.x=damp(eye.pivot.x,p.x,tight,dt);eye.pivot.z=damp(eye.pivot.z,p.z,tight,dt)
+    const sight=input.view
+    // Eine einzige ungültige Zahl würde die Kamera sonst für immer verlieren.
+    if(!Number.isFinite(sight.yaw+sight.pitch+sight.roll+sight.swing)) {sight.yaw=direction;sight.pitch=.16;sight.roll=sight.swing=0}
+    if(!Number.isFinite(eye.pivot.x+eye.pivot.y+eye.pivot.z+eye.distance+eye.lift+eye.tilt+eye.open+eye.fov+eye.shift.x+eye.shift.y+eye.shift.z)) {
+      eye.ready=false;eye.distance=6;eye.fov=52
+    }
+    const {looked,loose}=input.state
+    // Kopfüber richtet sich das Bild auf, sobald die Hand ruht oder der Blick weit genug vom Scheitel weg ist.
+    const upright=mix(5,1.1*smooth(-Math.abs(sight.pitch),-1.15,-.6),smooth(-looked,-.32,-.12))
+    sight.roll=ease0(wrap(sight.roll),upright,3.6*dt,dt)
+    sight.swing=ease0(wrap(sight.swing),4,2.6*dt,dt)
+    const ride=smooth(mount,0,1),flat=Math.hypot(velocity.x,velocity.z)
+    const height=mix(1.52-.5*heavy,1.95,ride)
+    if(!eye.ready) {
+      eye.pivot.set(p.x,p.y+height,p.z);eye.shift.set(0,0,0)
+      eye.open=1;eye.frame=eye.lift=eye.wait=eye.tilt=0;eye.ready=true
+    }
+    // Vorhalt gegen den eigenen Nachlauf: Auch bei vollem Tempo bleiben Nami und Momo in der Mitte.
+    const tight=mix(17,15,ride),ahead=mix(.45,.85,ride)/tight
+    eye.pivot.x=damp(eye.pivot.x,p.x+velocity.x*ahead,tight,dt);eye.pivot.z=damp(eye.pivot.z,p.z+velocity.z*ahead,tight,dt)
     // Kleine Sprünge lassen den Horizont ruhig, tiefe Stürze holt die Kamera ein.
-    const goalY=p.y+height,off=goalY-eye.pivot.y
+    const goalY=p.y+height+velocity.y*.07*ride,off=goalY-eye.pivot.y
     eye.pivot.y=damp(eye.pivot.y,goalY,air>.3?mix(3.2,14,smooth(Math.abs(off),.5,2.2)):mix(10,12,ride),dt)
     const foe=battle.target,size=foe?foe.height:0
     const fighting=!!foe && !flying && tense>0 && foe.position.distanceTo(p)<34
-    eye.frame=damp(eye.frame,Number(fighting),fighting?2.6:1.8,dt)
-    const {looked,loose}=input.state
     if(fighting && foe) {
-      // Kamera hinter Nami, Ziel davor. Wer selbst schaut, behält für eine Sekunde die Hand.
-      const take=smooth(looked,.7,1.8),dx=foe.position.x-p.x,dz=foe.position.z-p.z,d=Math.hypot(dx,dz)
+      // Kamera hinter Nami, Ziel davor. Mit der Maus greift sie erst ein, wenn das Ziel fast aus dem Bild ist.
+      const take=loose?smooth(looked,.7,1.8):smooth(looked,1.3,2.6),dx=foe.position.x-p.x,dz=foe.position.z-p.z,d=Math.hypot(dx,dz)
       if(d>1.2) {
-        const turn=wrap(Math.atan2(dx,-dz)-yaw),slack=.3,over=Math.abs(turn)-slack
-        if(over>0) input.view.yaw+=Math.sign(turn)*over*(1-Math.exp(-dt*(stage.mode==='boss'?3.1:1.7)*take))
+        const turn=wrap(Math.atan2(dx,-dz)-sight.yaw),over=Math.abs(turn)-(loose?.3:.55)
+        if(over>0) sight.yaw+=Math.sign(turn)*over*(1-Math.exp(-dt*(stage.mode==='boss'?2.6:1.5)*take))
       }
-      input.view.pitch=mix(input.view.pitch,clamp(.3-.016*size-(d<4?0:.04),.06,.34),1-Math.exp(-dt*1.6*take))
+      if(loose) sight.pitch=mix(sight.pitch,clamp(.3-.016*size-(d<4?0:.04),.06,.34),1-Math.exp(-dt*1.6*take))
     } else if(!flying && looked>1.1 && loose && flat>1.5) {
       // Daumen und Gamepad: Die Kamera schwenkt langsam hinter den Lauf.
-      const turn=wrap(Math.atan2(velocity.x,-velocity.z)-yaw)
-      if(Math.abs(turn)<2.4) input.view.yaw+=turn*(1-Math.exp(-dt*.75))
-      input.view.pitch=damp(input.view.pitch,.17-slope*.12,.7,dt)
+      const turn=wrap(Math.atan2(velocity.x,-velocity.z)-sight.yaw)
+      if(Math.abs(turn)<2.4) sight.yaw+=turn*(1-Math.exp(-dt*.75))
+      sight.pitch=damp(sight.pitch,.17-slope*.12,.7,dt)
     }
-    const {pitch}=input.view
-    back.set(-Math.sin(input.view.yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(input.view.yaw)*Math.cos(pitch))
-    const clear=p.y-floor(p.x,p.z),vista=ride*smooth(clear,25,90)
-    let fov=52+6*smooth(pace,5.5,9)*(1-ride)+ride*(8+11*smooth(flat,12,48))+eye.frame*5
-    let distance=mix(5.9+.5*smooth(pace,5,9)+.6*air*smooth(Math.abs(velocity.y),6,18),7.6+vista*3.2+1.6*smooth(flat,14,46),ride)
-    centre.copy(eye.pivot)
-    if(eye.frame>.01 && foe) {
-      fov=wide(fov)
+    const {yaw,pitch}=sight
+    reachOut(back,yaw,pitch)
+    // Schaut man in den Himmel, bleibt die Kamera hinter Nami stehen, statt unter den Boden zu wandern.
+    const clear=p.y-floor(p.x,p.z),vista=ride*smooth(clear,25,90),deep=ride*smooth(clear,5,18)
+    const low=sag(pitch,mix(.03,-.12,deep),mix(.2,.5,deep)),heaven=smooth(-pitch,.15,1.1)
+    reachOut(arm,yaw+sight.swing,low)
+    let fov=52+6*smooth(pace,5.5,9)*(1-ride)+ride*(7+12*smooth(flat,12,52)+8*surge)
+    let distance=mix(5.9+.5*smooth(pace,5,9)+.6*air*smooth(Math.abs(velocity.y),6,18),8.8+vista*2.4+1.4*smooth(flat,14,46)+1.5*surge,ride)
+    distance*=1-heaven*mix(.42,.15,ride)
+    // Beide ins Bild rücken, aber nur, solange Nami das Ziel auch ansieht.
+    let seen=0
+    if(fighting && foe) {
+      const dx=foe.position.x-p.x,dz=foe.position.z-p.z,d=Math.hypot(dx,dz)
+      seen=mix(1,smooth((dx*Math.sin(yaw)-dz*Math.cos(yaw))/(d||1),.1,.7),smooth(d,1,3))*smooth(pitch,-.55,-.1)*(1-smooth(pitch,.8,1.3))
+    }
+    eye.frame=damp(eye.frame,seen,seen>eye.frame?2.6:3.2,dt)
+    fov=wide(fov+eye.frame*5)
+    tmp.set(0,0,0)
+    if(seen>.01 && foe) {
       const tv=Math.tan(fov*Math.PI/360),th=tv*camera.aspect
-      rightward.set(Math.cos(input.view.yaw),0,Math.sin(input.view.yaw))
+      rightward.set(Math.cos(yaw),0,Math.sin(yaw))
       upward.crossVectors(back,rightward)
       if(upward.y<0) upward.negate()
       const share=clamp(.42-.004*size,.3,.42)
@@ -808,11 +867,14 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
       const most=13+Math.min(9,size*.8)
       // Reicht der Platz nicht für beide, bleibt Nami im Bild.
       if(need>most) tmp.lerp(eye.pivot,1-most/need)
-      centre.lerp(tmp,eye.frame)
+      tmp.sub(eye.pivot).multiplyScalar(eye.frame)
       distance=mix(distance,Math.min(need,most),eye.frame)
-    } else fov=wide(fov)
+    }
+    // Zielwechsel und Sieg schwenken weich, statt die Mitte in einem Bild zu versetzen.
+    eye.shift.lerp(tmp,1-Math.exp(-dt*5))
+    centre.copy(eye.pivot).add(eye.shift)
     eye.distance=damp(eye.distance,distance,4.2,dt)
-    game.eye.copy(centre).addScaledVector(back,eye.distance)
+    game.eye.copy(centre).addScaledVector(arm,eye.distance)
     // Bergab steht die Kamera am höheren Hang. Sie hebt sich über Gras und Blumen, außer der Blick geht nach oben.
     const meadow=mix(mix(1.45,.35,smooth(-pitch,0,.42)),.9,ride)
     let short=0
@@ -826,10 +888,14 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     }
     eye.lift=damp(eye.lift,Math.min(short,5),short>eye.lift?11:2.6,dt)
     game.eye.y+=eye.lift
+    // Angehoben neigt sich der Blick, damit Nami im Bild bleibt. Wer in den Himmel schaut, will das nicht.
+    const level=smooth(pitch,-.4,.05)
+    let tilt=clamp(Math.asin(clamp((game.eye.y-centre.y)/(game.eye.distanceTo(centre)||1),-1,1))-low,-.2,.7)*level
     // Von Nami zur Kamera muss der Weg frei sein. Näher geht sofort, weiter nur langsam.
     tmp.subVectors(game.eye,eye.pivot)
     const length=tmp.length()
-    tmp.divideScalar(length||1)
+    if(length>1e-4) tmp.divideScalar(length)
+    else tmp.copy(arm)
     // Hauswände bekommen mehr Abstand, denn darüber steht das Dach vor.
     const hit=world.castShape(eye.pivot,still,tmp,ball,0,length+eaves,true,solid,undefined,capsule,undefined,wall)
     // Steht Nami dicht an der Wand, zählt jeder Meter: dann bleibt nur ein kleiner Abstand.
@@ -839,34 +905,39 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const stand=floor(p.x,p.z)+1.1
     if(!flying && eye.pivot.y>stand+.5 && p.y<stand+2.4) {
       aimAt.set(eye.pivot.x,stand,eye.pivot.z)
-      const low=world.castShape(aimAt,still,tmp,ball,0,length+eaves,true,solid,undefined,capsule,undefined,house)
-      if(low) reach=Math.min(reach,shy(low.time_of_impact))
+      const under=world.castShape(aimAt,still,tmp,ball,0,length+eaves,true,solid,undefined,capsule,undefined,house)
+      if(under) reach=Math.min(reach,shy(under.time_of_impact))
     }
-    let open=clamp(reach/length,.08,1)
-    // Das Gelände fragt die Höhe direkt ab, denn ferne Kacheln haben noch keine Körper.
-    for(let i=1;i<=6;i++) {
-      const k=i/6,x=eye.pivot.x+tmp.x*length*k,z=eye.pivot.z+tmp.z*length*k,y=eye.pivot.y+tmp.y*length*k
-      if(y<ground(x,z)+.22) {open=Math.min(open,Math.max(.1,(i-1)/6+.02));break}
+    // Das Gelände fragt die Höhe direkt ab, denn ferne Kacheln haben noch keine Körper. Der Schnittpunkt wird
+    // zwischen zwei Proben berechnet, sonst springt die Kamera in Stufen.
+    let over=eye.pivot.y-ground(eye.pivot.x,eye.pivot.z)-.22
+    for(let i=1;i<=8;i++) {
+      const k=i/8,next=eye.pivot.y+tmp.y*length*k-ground(eye.pivot.x+tmp.x*length*k,eye.pivot.z+tmp.z*length*k)-.22
+      if(next<0) {reach=Math.min(reach,length*(k-1/8+(over>0?over/(over-next)/8:0)));break}
+      over=next
     }
-    eye.open=open<eye.open?damp(eye.open,open,30,dt):damp(eye.open,open,3.2,dt)
+    const open=clamp(reach/(length||1),.06,1)
+    // Nach einem Hindernis kurz warten: Zwischen zwei Bäumen pumpt die Kamera sonst vor und zurück.
+    if(open<eye.open-.004) {eye.wait=.28;eye.open=damp(eye.open,open,22,dt)}
+    else if((eye.wait=Math.max(0,eye.wait-dt))<=0) eye.open=damp(eye.open,open,3.4,dt)
     const room=length*eye.open,squeeze=1-smooth(room,.8,2.5)
     game.eye.copy(eye.pivot).addScaledVector(tmp,room)
-    // Mit dem Rücken zur Wand hebt sich die Kamera über den Hut und schaut nach vorn unten.
-    game.eye.y+=squeeze*1.05
-    game.eye.y=Math.max(game.eye.y,ground(game.eye.x,game.eye.z)+.3,.2)
-    tmp2.copy(centre)
     if(squeeze>0) {
-      aimAt.copy(eye.pivot).addScaledVector(back,-4.5)
-      aimAt.y=eye.pivot.y-.9
-      tmp2.lerp(aimAt,squeeze*.8)
+      // Mit dem Rücken zur Wand hebt sich die Kamera über den Hut, aber nicht durch die Decke.
+      const above=world.castShape(game.eye,still,up,ball,0,1.05,true,solid,undefined,capsule,undefined,wall)
+      game.eye.y+=Math.min(squeeze*1.05,above?Math.max(0,above.time_of_impact-.05):1.05)
+      tilt=Math.max(tilt,.34*squeeze*level)
     }
+    game.eye.y=Math.max(game.eye.y,ground(game.eye.x,game.eye.z)+.3,.2)
     // Geht es gar nicht anders, sieht man durch ihre Augen statt in den Hut.
     rig.visible=aimAt.set(p.x,p.y+1.5,p.z).distanceTo(game.eye)>.62 || !!stage.shot || from.k<1
-    look(game.spin,game.eye,tmp2)
-    game.spin.multiply(turnZ.setFromAxisAngle(tmp2.set(0,0,1),bank*.07*ride))
+    eye.tilt=damp(eye.tilt,tilt,9,dt)
+    const down=clamp(pitch+eye.tilt*level,-Math.PI/2,Math.PI/2)
+    game.spin.setFromEuler(gaze.set(-down,-yaw,sight.roll+bank*.17*ride*(1-heaven)))
     eye.fov=damp(eye.fov,fov,5,dt)
     game.fov=eye.fov
   }
+  const gaze=new T.Euler(0,0,0,'YXZ')
   const turnZ=new T.Quaternion()
   function look(out:T.Quaternion,place:T.Vector3,goal:T.Vector3) {
     out.setFromRotationMatrix(view.lookAt(place,goal,up))
@@ -930,10 +1001,11 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     while(accumulator>=step-1e-9) {move();accumulator-=step}
     p.lerpVectors(before,at,clamp(accumulator/step,0,1))
     shown.copy(p)
-    rig.rotation.set(0,-direction,bank*(mount+.22*smooth(pace,4,9)*(1-mount)),'YXZ')
+    const spin=twirl>=0?-twist*2*Math.PI*smooth(twirl,0,1):0
+    rig.rotation.set(pitchRide*mount,-direction,bank*(mount+.22*smooth(pace,4,9)*(1-mount))+spin*mount,'YXZ')
     const a=compose(dt,t)
     body3d.nami.position.y+=offset
-    const rise=companion(dt,t,a)
+    companion(dt,t,a)
 
     const under=floor(p.x,p.z),drop=Math.max(0,p.y-under)
     shadow.visible=drop<5 && mount<.95
@@ -950,7 +1022,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
       }
       points.needsUpdate=true
     }
-    trails(a,t,smooth(mount,0,1)*smooth(pace,13,26),rise,beat)
+    trails(a,t,smooth(mount,0,1)*Math.max(smooth(pace,13,26),surge),0,beat)
     traveler.value.copy(p)
     gust.value=1.4+mount*2.45+.5*smooth(-velocity.y,10,24)
     shoot(real)
@@ -958,7 +1030,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   const shadowBase:number[]=[]
 
   const api={
-    animate,warp,position:p,input,face,direct,fly,
+    animate,warp,position:p,input,face,direct,fly,trick,
     /** Faust im Ursprung, +Y entlang der Klinge. Für Übungswaffen und Requisiten. */
     hands:{left:limbs[0].palm,right:limbs[1].palm},
     /** false: Die eigene Waffe bleibt auf dem Rücken. */

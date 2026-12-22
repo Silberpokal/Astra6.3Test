@@ -10,10 +10,13 @@ const sides=[-1,1],squareZ=-14
 export const artisan={x:3.1,z:-4.6}
 export const workpiece={x:artisan.x+.16,z:artisan.z+.66}
 
+/** So viele Dörfer vom Anfang der Liste baut diese Datei; alle weiteren entstehen in landmarks/towns.ts, sobald Nami sich nähert. */
+export const early=4
+
 type Materials={timber:T.Material,paper:T.Material,fabric:T.Material}
 
 export function hamletBuildings(scene:T.Scene,world:R.World,{timber,paper,fabric}:Materials) {
-  for(const {x:cx,z:cz,kind,color} of hamlets){
+  for(const {x:cx,z:cz,kind,color} of hamlets.slice(0,early)){
     const mill=kind==='mill',silk=kind==='silk',bell=kind==='bell',tea=kind==='tea'
     const accent=mill?0xbd4321:silk?0x9a3862:bell?0x295282:0x196151
     const tile=mill?0xcb812f:silk?0x493769:bell?0xe5f9ff:0x268171
@@ -287,7 +290,7 @@ export function hamletBuildings(scene:T.Scene,world:R.World,{timber,paper,fabric
 }
 
 export function hamletMotion(scene:T.Scene){
-  const mechanisms=hamlets.map(({x,z,kind,color})=>{
+  const mechanisms=hamlets.slice(0,early).map(({x,z,kind,color})=>{
     const form=new Shapes()
     const mill=kind==='mill',bell=kind==='bell',tea=kind==='tea'
     const pivot=new T.Vector3(x,ground(x,z+squareZ),z+squareZ)

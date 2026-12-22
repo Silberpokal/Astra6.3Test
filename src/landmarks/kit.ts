@@ -242,13 +242,37 @@ export class Layer {
   }
 
   geometry() {
-    const g=new T.BufferGeometry()
-    g.setAttribute('position',new T.Float32BufferAttribute(this.position,3))
-    g.setAttribute('normal',new T.Float32BufferAttribute(this.normal,3))
-    g.setAttribute('dye',new T.Uint8BufferAttribute(this.dye.map(Math.round),4,true))
-    g.setAttribute('tex',new T.Float32BufferAttribute(this.tex,2))
-    g.setAttribute('edge',new T.Float32BufferAttribute(this.edge,4))
-    g.setIndex(this.index)
+    const job=this.bake()
+    for(;;) {
+      const step=job.next()
+      if(step.done) return step.value
+    }
+  }
+  /** Zahlenlisten in Häppchen in Puffer legen, Hülle gleich mitrechnen. */
+  *bake():Generator<void,T.BufferGeometry> {
+    const g=new T.BufferGeometry(),n=this.count
+    const place=new Float32Array(n*3),turn=new Float32Array(n*3),dye=new Uint8Array(n*4),tex=new Float32Array(n*2),edge=new Float32Array(n*4)
+    const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity]
+    for(let i=0;i<n;i++) {
+      for(let k=0;k<3;k++) {
+        const v=this.position[i*3+k]
+        place[i*3+k]=v;turn[i*3+k]=this.normal[i*3+k]
+        if(v<low[k]) low[k]=v
+        if(v>high[k]) high[k]=v
+      }
+      for(let k=0;k<4;k++) {dye[i*4+k]=Math.round(this.dye[i*4+k]);edge[i*4+k]=this.edge[i*4+k]}
+      tex[i*2]=this.tex[i*2];tex[i*2+1]=this.tex[i*2+1]
+      if(i%9000===8999) yield
+    }
+    const index=n>65535?new Uint32Array(this.index):new Uint16Array(this.index)
+    g.setAttribute('position',new T.BufferAttribute(place,3))
+    g.setAttribute('normal',new T.BufferAttribute(turn,3))
+    g.setAttribute('dye',new T.BufferAttribute(dye,4,true))
+    g.setAttribute('tex',new T.BufferAttribute(tex,2))
+    g.setAttribute('edge',new T.BufferAttribute(edge,4))
+    g.setIndex(new T.BufferAttribute(index,1))
+    g.boundingBox=new T.Box3(new T.Vector3(low[0],low[1],low[2]),new T.Vector3(high[0],high[1],high[2]))
+    g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere())
     return g
   }
 }
@@ -372,51 +396,79 @@ export class Kit {
     this.people.push({x:p.x,z:p.z,y:y===null?undefined:p.y,role,look,yaw:yaw+Math.atan2(e[8],e[10]),rx,rz})
   }
 
+  /** Stellt alles sofort auf. */
   raise(scene:T.Scene,world:R.World|null,stuff:Stuff,range={far:560,near:150}):Built {
-    const group=new T.Group(),details:T.Mesh[]=[]
+    const job=this.erect(scene,world,stuff,range)
+    for(;;) {
+      const step=job.next()
+      if(step.done) return step.value
+    }
+  }
+  /** Dasselbe in Häppchen. Wird der Bau abgebrochen (`return`), bleibt nichts zurück. */
+  *erect(scene:T.Scene,world:R.World|null,stuff:Stuff,range={far:560,near:150}):Generator<void,Built> {
+    const group=new T.Group(),details:T.Mesh[]=[],colliders:R.Collider[]=[]
     group.position.set(this.x,this.y,this.z)
-    const mesh=(layer:Layer,material:T.Material,shadow:boolean)=>{
-      const m=new T.Mesh(layer.geometry(),material)
-      m.castShadow=m.receiveShadow=shadow
-      return m
-    }
-    for(const [layer,material,fine] of [[this.hull,stuff.solid,false],[this.glow,stuff.glow,false],
-      [this.trim,stuff.solid,true],[this.cloth,stuff.cloth,true]] as const) {
-      if(!layer.index.length) continue
-      const m=mesh(layer,material,layer!==this.glow)
-      group.add(m)
-      if(fine) {
-        m.layers.set(1)
-        details.push(m)
-      }
-    }
-    const parts=this.parts.map(({layer,glow,at,move})=>{
-      const frame=new T.Group(),m=mesh(layer,glow?stuff.glow:stuff.solid,!glow)
-      frame.applyMatrix4(at)
-      frame.add(m)
-      group.add(frame)
-      return {m,move}
-    })
-    group.updateMatrixWorld(true)
-    scene.add(group)
-    const colliders:R.Collider[]=[]
-    if(world) {
-      for(const {x,y,z,w,h,d,q,round} of this.solids) colliders.push(world.createCollider(
-        (round?R.ColliderDesc.cylinder(h/2,w/2):R.ColliderDesc.cuboid(w/2,h/2,d/2))
-          .setTranslation(x+this.x,y+this.y,z+this.z).setRotation(q)))
-      if(this.walkIndex.length) colliders.push(world.createCollider(R.ColliderDesc.trimesh(new Float32Array(this.walk),
-        new Uint32Array(this.walkIndex),R.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(this.x,this.y,this.z)))
-    }
-    return {people:this.people,update(t,distance){
-      group.visible=distance<range.far
-      if(!group.visible) return
-      const close=distance<range.near
-      for(const m of details) m.visible=close
-      if(distance<range.near*2.4) for(const {m,move} of parts) move(m,t)
-    },dispose(){
+    let standing=false
+    const clear=()=>{
       scene.remove(group)
       group.traverse(o=>{if(o instanceof T.Mesh) o.geometry.dispose()})
       for(const c of colliders) world!.removeCollider(c,false)
-    }}
+      colliders.length=0
+    }
+    const mesh=(geometry:T.BufferGeometry,material:T.Material,shadow:boolean)=>{
+      const m=new T.Mesh(geometry,material)
+      m.castShadow=m.receiveShadow=shadow
+      return m
+    }
+    try {
+      for(const [layer,material,fine] of [[this.hull,stuff.solid,false],[this.glow,stuff.glow,false],
+        [this.trim,stuff.solid,true],[this.cloth,stuff.cloth,true]] as const) {
+        if(!layer.index.length) continue
+        const m=mesh(yield* layer.bake(),material,layer!==this.glow)
+        group.add(m)
+        if(fine) {
+          m.layers.set(1)
+          details.push(m)
+        }
+        yield
+      }
+      const parts:{m:T.Mesh,move:Motion}[]=[]
+      for(const {layer,glow,at,move} of this.parts) {
+        const frame=new T.Group(),m=mesh(layer.geometry(),glow?stuff.glow:stuff.solid,!glow)
+        frame.applyMatrix4(at)
+        frame.add(m)
+        group.add(frame)
+        parts.push({m,move})
+      }
+      group.updateMatrixWorld(true)
+      yield
+      if(world) {
+        for(const [i,{x,y,z,w,h,d,q,round}] of this.solids.entries()) {
+          colliders.push(world.createCollider(
+            (round?R.ColliderDesc.cylinder(h/2,w/2):R.ColliderDesc.cuboid(w/2,h/2,d/2))
+              .setTranslation(x+this.x,y+this.y,z+this.z).setRotation(q)))
+          if(i%60===59) yield
+        }
+        // Begehbare Flächen in Stücken: ein großes Netz hielte das Bild an.
+        const {walk,walkIndex}=this,most=2400
+        for(let i=0;i<walkIndex.length;i+=most) {
+          const part=walkIndex.slice(i,i+most)
+          let low=Infinity,high=-1
+          for(const k of part) {if(k<low) low=k;if(k>high) high=k}
+          colliders.push(world.createCollider(R.ColliderDesc.trimesh(new Float32Array(walk.slice(low*3,high*3+3)),
+            new Uint32Array(part.map(k=>k-low)),R.TriMeshFlags.FIX_INTERNAL_EDGES).setTranslation(this.x,this.y,this.z)))
+          yield
+        }
+      }
+      scene.add(group)
+      standing=true
+      return {people:this.people,update(t,distance){
+        group.visible=distance<range.far
+        if(!group.visible) return
+        const close=distance<range.near
+        for(const m of details) m.visible=close
+        if(distance<range.near*2.4) for(const {m,move} of parts) move(m,t)
+      },dispose:clear}
+    } finally {if(!standing) clear()}
   }
 }

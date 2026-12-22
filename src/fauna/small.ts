@@ -184,32 +184,59 @@ const hare:Plan={
   muzzle:[0,.262,.3],drop:.09,seat:.06,supple:1.1,lift:.05,reach:1.35,stoop:.14,skull:1.15,bound:true,fold:[.9,.5]
 }
 const hareRig=quad(hare)
-export const hase:Kind={
-  name:'Hase',biome:5,...hareRig,size:[1.1,1.35],radius:.26,
-  ways:{move:'ground',walk:1.2,run:8,herd:[2,4],space:1.8,fear:6,curious:.6,range:24,slope:.9,
-    mood:{graze:4,sit:2.4,roam:2.6,play:1.4,watch:1.4,rest:.8}},
-  sculpt(q) {
+type HareLook={top:number,low:number,ink:number,fleck:number,tip:number,iris:number,glow?:number,extra?(c:Clay):void}
+const hares=(o:HareLook)=>(q:number)=>{
     const c=new Clay(q)
-    const pelt=coat({top:0xb08c66,low:0xfff6e6,at:-.4,soft:.5,ink:0x77573c,mark:.5,grain:.5})
-    const body=then(pelt,over(0xf3dcc0,d=>.3*fade(noise(d.x*22,d.z*22),.5,.8)))
+    const pelt=coat({top:o.top,low:o.low,at:-.4,soft:.5,ink:o.ink,mark:.5,grain:.5})
+    const body=then(pelt,over(o.fleck,d=>.3*fade(noise(d.x*22,d.z*22),.5,.8)))
     const trunk=c.loft([
       [0,.19,-.205,.04,.045,0],[0,.195,-.165,.088,.095,0],[0,.2,-.09,.105,.115,0],[0,.195,0,.09,.095,.8],[0,.2,.07,.078,.085,1],[0,.222,.115,.06,.068,1.9],[0,.255,.15,.05,.056,2.9],[0,.28,.172,.05,.054,3.8]
     ],{brush:body,sides:16,steps:4,wrap:[4,7]})
     limbs(c,hare,trunk,body,[[.03,.045],[.027,.034],[.02,.023],[.017,.019],[.0165,.018],[.0165,.018],[.019,.021]],
-      [[.058,.09],[.052,.07],[.028,.036],[.02,.025],[.019,.024],[.019,.022],[.022,.025]],{paw:.023,color:0xfff0dc,long:2},.06)
-    c.loft([[0,.284,.14,.044,.046,4],[0,.302,.18,.062,.06,4],[0,.297,.225,.054,.05,4],[0,.28,.265,.034,.034,4],[0,.274,.287,.024,.024,4]],{brush:then(body,over(0xfff6e6,d=>fade(Math.hypot(Math.abs(d.x)-.05,d.y-.312,d.z-.222),.026,.012))),sides:15,steps:3,wrap:[4,7]})
+      [[.058,.09],[.052,.07],[.028,.036],[.02,.025],[.019,.024],[.019,.022],[.022,.025]],{paw:.023,color:o.low,long:2},.06)
+    c.loft([[0,.284,.14,.044,.046,4],[0,.302,.18,.062,.06,4],[0,.297,.225,.054,.05,4],[0,.28,.265,.034,.034,4],[0,.274,.287,.024,.024,4]],{brush:then(body,over(o.low,d=>fade(Math.hypot(Math.abs(d.x)-.05,d.y-.312,d.z-.222),.026,.012))),sides:15,steps:3,wrap:[4,7]})
     c.ball([0,.284,.307],[.011,.008,.007],4,flat(0xd9857f,{grain:0}),{sides:7})
     for(const s of [1,-1]){
       const i=s>0?0:1
-      c.eye([s*.049,.31,.222],.0165,5,{iris:0x5a2f14,out:[s,.1,.35]})
-      c.leaf([s*.024,.345,.165],[s*.06,.56,.11],.029,[s*.25,.1,1],6+i,then(body,over(0x3b2a22,d=>fade(d.s,.82,.95))),{camber:-.6,root:.6,peak:.55,bend:-.06,steps:6})
+      c.eye([s*.049,.31,.222],.0165,5,{iris:o.iris,glow:o.glow,out:[s,.1,.35]})
+      c.leaf([s*.024,.345,.165],[s*.06,.56,.11],.029,[s*.25,.1,1],6+i,then(body,over(o.tip,d=>fade(d.s,.82,.95))),{camber:-.6,root:.6,peak:.55,bend:-.06,steps:6})
       c.leaf([s*.026,.352,.172],[s*.058,.535,.121],.0185,[s*.25,.1,1],6+i,flat(0xf0bda9,{grain:.3}),{camber:-.6,root:.6,peak:.55,bend:-.06,steps:5})
     }
     const scut=c.ball([0,.212,-.222],[.04,.042,.036],8,flat(0xffffff,{grain:.5}),{sides:10})
     c.fluff(scut,{count:40,length:[.02,.035],width:.007,flow:[0,.5,-1],lift:.7,seed:4})
     c.fluff(trunk,{count:26,length:[.03,.05],width:.009,flow:[0,-1,-.2],lift:.35,seed:5,tip:0xffffff,where:(_x,y,z,_n,nz)=>fade(z,.08,.13)*fade(nz,0,.5)*fade(y,.27,.24)})
+    o.extra?.(c)
     return c
-  },
+}
+export const hase:Kind={
+  name:'Hase',biome:5,...hareRig,size:[1.1,1.35],radius:.26,
+  ways:{move:'ground',walk:1.2,run:8,herd:[2,4],space:1.8,fear:6,curious:.6,range:24,slope:.9,
+    mood:{graze:4,sit:2.4,roam:2.6,play:1.4,watch:1.4,rest:.8}},
+  sculpt:hares({top:0xb08c66,low:0xfff6e6,ink:0x77573c,fleck:0xf3dcc0,tip:0x3b2a22,iris:0x5a2f14}),
   pose:hareRig.pose
+}
+export const schneehase:Kind={
+  ...hase,name:'Schneehase',biome:3,size:[1.15,1.4],
+  ways:{...hase.ways,herd:[2,5]},
+  sculpt:hares({top:0xf1f5fd,low:0xffffff,ink:0xb9c8de,fleck:0xdfe8f6,tip:0x2b2a38,iris:0x33262a})
+}
+/** Wolpertinger: ein Hase mit Geweih und Flügelchen. Fliegen kann er nicht, er weiß es nur noch nicht. */
+export const wolpertinger:Kind={
+  ...hase,name:'Wolpertinger',biome:8,size:[1.35,1.6],
+  ways:{...hase.ways,herd:[2,3],curious:.9,fear:4.5},
+  sculpt:hares({top:0x6f679f,low:0xe4dff6,ink:0x3a3566,fleck:0x9b92cf,tip:0x8fdcff,iris:0x9fe6ff,glow:.5,extra(c) {
+    const horn=then(flat(0xd9c8a8,{grain:.5}),over(0x8fdcff,d=>fade(d.s,.6,1),1.1))
+    const feather=then(flat(0xf3f0ff,{grain:.5}),over(0x8f86cc,d=>fade(d.s,.55,1)))
+    for(const s of [1,-1]) {
+      c.loft([[s*.018,.352,.19,.0075,.0075,4],[s*.045,.41,.18,.0065,.0065,4],[s*.085,.455,.185,.005,.005,4],[s*.095,.505,.2,.0015,.0015,4]],{brush:horn,sides:6,steps:3,caps:[0,1.2]})
+      c.loft([[s*.045,.41,.18,.0055,.0055,4],[s*.06,.45,.215,.004,.004,4],[s*.062,.485,.235,.001,.001,4]],{brush:horn,sides:5,steps:2,caps:[0,1.2]})
+      c.loft([[s*.085,.455,.185,.0045,.0045,4],[s*.125,.475,.175,.003,.003,4],[s*.145,.5,.18,.001,.001,4]],{brush:horn,sides:5,steps:2,caps:[0,1.2]})
+      const n=c.fine?7:4
+      for(let i=0;i<n;i++) {
+        const u=i/(n-1)
+        c.leaf([s*.07,.265-.012*u,.03-.03*u],[s*(.13+.09*(1-u)),.33+.07*(1-u)-.07*u,-.07-.075*Math.sin(u*2.4)],.026,[s,.25,.1],1,feather,{steps:4,root:.5,peak:.6,camber:.25,bend:.1})
+      }
+    }
+  }})
 }
 export type { Brush, Cut }

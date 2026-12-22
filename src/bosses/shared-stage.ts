@@ -5,6 +5,8 @@ const css=`
 #duel i:first-child{top:0;transform:translateY(-101%)}
 #duel i:nth-child(2){bottom:0;transform:translateY(101%)}
 #duel.film i{transform:none}
+#duel em{position:absolute;inset:0;background:#05070d;opacity:0;transition:opacity .55s}
+#duel em.on{opacity:1;transition-duration:.18s}
 #duel .card{position:absolute;left:8%;bottom:17%;opacity:0;transition:opacity .5s;text-shadow:0 2px 12px #000a,0 0 40px var(--tone)}
 #duel .card.on{opacity:1}
 #duel .card b{display:block;font:400 clamp(44px,8.4vw,132px)/.95 Georgia,serif;letter-spacing:.02em}
@@ -34,6 +36,7 @@ export function lettering() {
     return node
   }
   make('i');make('i')
+  const curtain=make('em')
   const card=make('div','card'),name=document.createElement('b'),title=document.createElement('span')
   card.append(name,title)
   const line=make('p'),hint=make('u')
@@ -53,6 +56,8 @@ export function lettering() {
       hint.classList.remove('on')
       if(!on) card.classList.remove('on')
     },
+    /** Schwarzblende, während der Boss im Hintergrund fertig wird. */
+    curtain(on:boolean) {curtain.classList.toggle('on',on)},
     card() {card.classList.add('on');show=3.4},
     /** Erst anbieten, wenn der Auftritt schon läuft. */
     offer() {
@@ -66,7 +71,7 @@ export function lettering() {
       line.classList.add('on')
       speech=1.5+text.length*.052
     },
-    close() {root.hidden=true;line.classList.remove('on');card.classList.remove('on');root.classList.remove('film')},
+    close() {root.hidden=true;line.classList.remove('on');card.classList.remove('on');curtain.classList.remove('on');root.classList.remove('film')},
     /** dt in echten Sekunden: Zeitlupe hält keine Schrift auf. */
     update(dt:number) {
       if(speech>0 && (speech-=dt)<=0) line.classList.remove('on')

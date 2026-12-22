@@ -21,6 +21,8 @@ export interface Garden {
   splash(p:T.Vector3,power?:number):void
   /** Laternen 0..1, einzeln. */
   lanterns:{position:T.Vector3,lit:number}[]
+  /** Wirbel um den dritten Pfahl: `lift` 0..1 hebt die Laternen, `turn` dreht sie (rad/s). */
+  gale:{lift:number,turn:number}
   /** Atem im Wasserfall. `cold` lässt die Ruhe schneller schwinden, `breaks` sind Aussetzer, die man abfangen muss. */
   breathe(o:{span:number,tolerance:number,unrest:number,breaks?:number,limit?:number,silent?:boolean}):Script<boolean>
   /** Gleichgewicht auf einem Pfahl. Ergebnis false = ins Wasser. */
@@ -165,6 +167,8 @@ export function garden(k:Kit):Garden {
     }
   }
 
+  const gale={lift:0,turn:0},hub=place('pool',piles[2][0],depth,piles[2][1])
+  let swirl=0,height=0
   let lean=0
   function* hold(i:number,o:{span:number,unrest:number,silent?:boolean}):Script<boolean> {
     let speed=0,time=0,gust=0,next=1.1+Math.random(),force=0
@@ -267,17 +271,27 @@ export function garden(k:Kit):Garden {
       k.cam.move(place('pool',.9,1.15,.6,eye),place('pool',0,1.2,4,look),34,26)
       return yield* breathe({span:13+level*1.5,tolerance:.17-level*.0085,unrest:level*.1,limit:75+level*4})
     },
-    update(_,t) {
+    update(dt,t) {
       if(Math.random()<.3) k.sparks.burst('dust',cliff.x+(Math.random()-.5)*1.7,at.y+depth+.12,cliff.z-.75,1,{color:0xe9fbff,speed:.5,up:.6,size:.9,life:1.5})
+      // Im Wirbel kreisen die Laternen um den dritten Pfahl; lässt er nach, finden sie von selbst zurück.
+      if(gale.lift || height>.001) {
+        height=T.MathUtils.damp(height,gale.lift,gale.lift>height?5:2.4,dt)
+        if(gale.lift) swirl=(swirl+gale.turn*dt)%tau
+        else swirl=T.MathUtils.damp(swirl,swirl>Math.PI?tau:0,3,dt)
+      } else swirl=height=0
       for(const [i,b] of buoys.entries()) {
         b.group.position.y=b.home.y+.018*Math.sin(t*1.3+i)
         b.group.position.x=b.home.x+.09*Math.sin(t*.31+i*2)
         b.group.position.z=b.home.z+.11*Math.cos(t*.27+i)
-        b.group.rotation.y=.3*Math.sin(t*.23+i)
+        b.group.rotation.y=.3*Math.sin(t*.23+i)-swirl
+        if(height) {
+          const p=b.group.position,x=p.x-hub.x,z=p.z-hub.z,c=Math.cos(swirl),s=Math.sin(swirl),near=mix(1,1.7/Math.max(1.7,Math.hypot(x,z)),Math.min(1,height*1.6))
+          p.set(hub.x+(x*c-z*s)*near,p.y+height*(1.5+.42*i),hub.z+(x*s+z*c)*near)
+        }
         b.core.color.setScalar(.35+b.lit*(1.25+.12*Math.sin(t*9+i*3)))
       }
     },
-    reset() {part.value=calm.value=0;force.set(0)}
+    reset() {part.value=calm.value=gale.lift=gale.turn=0;force.set(0);for(const b of buoys) b.lit=.25}
   }
-  return {balance,breath,seat,pile:(i,out=new T.Vector3())=>out.copy(tops[i]),ripple:water.ripple,splash,lanterns:buoys,breathe,hold,hop,fall}
+  return {balance,breath,seat,pile:(i,out=new T.Vector3())=>out.copy(tops[i]),ripple:water.ripple,splash,lanterns:buoys,gale,breathe,hold,hop,fall}
 }

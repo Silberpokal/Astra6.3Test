@@ -8,6 +8,7 @@ import { fxaa } from 'three/addons/tsl/display/FXAANode.js'
 import { air } from './atmosphere'
 import { clouds } from './clouds'
 import { stage } from './contracts'
+import { shaders } from './gentle'
 import { canyon, sunlight, traveler } from './weather'
 
 export const saturation=uniform(1.07),exposure=uniform(1.04)
@@ -42,8 +43,6 @@ function grade(light:Vec3) {
 export type Look={clouds:number,steps:number,taps:number,occlusion:number,shafts:boolean,rays:boolean,focus:boolean,lens:boolean,rush:boolean,careful:boolean}
 
 export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.PerspectiveCamera,sun:T.DirectionalLight) {
-  const pipeline=new T.RenderPipeline(renderer)
-  pipeline.outputColorTransform=false
   const gpu='isWebGPUBackend' in renderer.backend
   const beauty=pass(scene,camera,{samples:0})
   const image=beauty.getTextureNode(),depth=beauty.getTextureNode('depth')
@@ -89,18 +88,19 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
       const fade=smoothstep(60,150,z)
       result.assign(vec2(mix(open,1,fade),mix(touch.max(.22),1,smoothstep(26,60,z))))
     })
-    return vec4(result,0,1)
+    // Blau heißt „gerechnet“: Fehlt der Durchgang noch, bleibt das Bild hell statt dunkel.
+    return vec4(result,1,1)
   })
   const rough=rtt(pits(),null,null,{resolutionScale:.5,depthBuffer:false,type:T.UnsignedByteType})
   const smoothPits=Fn(()=>{
-    const at=uv(),z=away(at).toVar(),sum=vec2(0).toVar(),total=float(0).toVar()
+    const at=uv(),z=away(at).toVar(),sum=vec3(0).toVar(),total=float(0).toVar()
     for(let y=-1;y<=1;y++) for(let x=-1;x<=1;x++) {
       const spot=at.add(pixel.mul(vec2(x,y)))
       const w=away(spot).sub(z).abs().div(z).mul(-34).exp().add(.001)
-      sum.addAssign(rough.sample(spot).rg.mul(w))
+      sum.addAssign(rough.sample(spot).rgb.mul(w))
       total.addAssign(w)
     }
-    return vec4(sum.div(total),0,1)
+    return vec4(sum.div(total),1)
   })
   const occlusion=rtt(smoothPits(),null,null,{resolutionScale:.5,depthBuffer:false,type:T.UnsignedByteType})
 
@@ -152,8 +152,11 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
   const glow=bloom(vec4(image.rgb.min(vec3(14)).mul(thin.a.oneMinus()).add(thin.rgb),1),.23,.7,1.02).setResolutionScale(.5)
   glow.smoothWidth.value=.35
 
-  let film:ReturnType<typeof dof>|null=null,stillImage:T.RTTNode|null=null
+  /** Ein fertiger Bildaufbau. Beim Stufenwechsel läuft der alte weiter, bis alle Shader des neuen da sind. */
+  type Setup={pipeline:T.RenderPipeline,still:T.RTTNode|null,apply:()=>void}
+  let current:Setup|null=null,next:Setup|null=null
   function compose(look:Look) {
+    let still:T.RTTNode|null=null
     let rgb:Vec3=image.rgb
     if(look.rush) {
       // Zum Rand hin auslaufende Schlieren im Schnellflug und ein kurzer Farbsaum bei Treffern.
@@ -165,7 +168,7 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
       rgb=mix(streak,fringe,shock.mul(.75).saturate())
     }
     if(look.occlusion) {
-      const pit=occlusion.sample(uv())
+      const raw=occlusion.sample(uv()),pit=raw.rg.add(raw.b.oneMinus())
       rgb=rgb.mul(mix(vec3(.2,.17,.3),vec3(1),pit.r)).mul(mix(vec3(.42,.45,.6),vec3(1),pit.g))
     }
     const warmth=mix(vec3(air.beam),vec3(.13,.58,.76),canyon)
@@ -175,12 +178,15 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
     if(look.shafts) rgb=rgb.add(mix(vec3(air.glow),warmth,.5).mul(haloLight).mul(1.5).mul(air.night.mul(.55).oneMinus()))
     if(look.focus) {
       // Schärfentiefe gibt es nur in Szenen; sonst ruhen ihre Durchgänge.
-      stillImage=convertToTexture(vec4(rgb,1)) as unknown as T.RTTNode
-      film=dof(stillImage,beauty.getViewZNode(),focus,focus.mul(.85).add(2.4),uniform(2.1))
-      const blur=film,update=blur.updateBefore.bind(blur)
-      blur.updateBefore=frame=>scenic.value>.01?update(frame):undefined
-      rgb=mix(rgb,(blur as unknown as T.Node<'vec4'>).rgb,scenic)
-    } else {film=null;stillImage=null}
+      still=convertToTexture(vec4(rgb,1)) as unknown as T.RTTNode
+      still.autoUpdate=scenic.value>0
+      const film=dof(still,beauty.getViewZNode(),focus,focus.mul(.85).add(2.4),uniform(2.1))
+      // Der erste Lauf zählt immer mit, damit seine Shader schon vor der ersten Szene fertig sind.
+      const update=film.updateBefore.bind(film)
+      let runs=0
+      film.updateBefore=frame=>scenic.value>.01 || runs++<3?update(frame):undefined
+      rgb=mix(rgb,(film as unknown as T.Node<'vec4'>).rgb,scenic)
+    }
     rgb=rgb.add(glow.rgb)
     if(look.lens) rgb=rgb.add(lens)
     const edge=uv().sub(.5)
@@ -188,13 +194,35 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
     const output=renderOutput(vec4(grade(rgb.mul(vignette)),1))
     // Ein halber Farbwert Rauschen löst Streifen in Himmel und Dunst auf.
     const grain=interleavedGradientNoise(screenCoordinate).sub(.5).div(255)
-    pipeline.outputNode=vec4((fxaa(output) as unknown as T.Node<'vec4'>).rgb.add(grain),1)
-    pipeline.needsUpdate=true
-    sheet.scale=look.clouds
-    sheet.steps.value=look.steps
-    sheet.taps.value=look.taps
-    samples.value=look.occlusion || 1
-    glow.setResolutionScale(look.careful?.5:.34)
+    const pipeline=new T.RenderPipeline(renderer,vec4((fxaa(output) as unknown as T.Node<'vec4'>).rgb.add(grain),1))
+    pipeline.outputColorTransform=false
+    const made:Setup={pipeline,still,apply() {
+      sheet.scale=look.clouds
+      sheet.steps.value=look.steps
+      sheet.taps.value=look.taps
+      samples.value=look.occlusion || 1
+      glow.setResolutionScale(look.careful?.5:.34)
+    }}
+    next?.pipeline.dispose()
+    next=null
+    if(current) next=made
+    else {current=made;made.apply()}
+  }
+  function render() {
+    if(next && shaders.pending===0) {
+      // Probelauf: fordert alle Shader an. Kommt keiner mehr dazu, ist der neue Aufbau vollständig.
+      const before=shaders.begun
+      next.pipeline.render()
+      if(shaders.begun===before && shaders.pending===0) {
+        const old=current!
+        current=next
+        next=null
+        current.apply()
+        old.pipeline.dispose()
+        return
+      }
+    }
+    current!.pipeline.render()
   }
 
   const point=new T.Vector3(),before=new T.Vector3(),size=new T.Vector2()
@@ -226,7 +254,7 @@ export function effects(renderer:T.WebGPURenderer,scene:T.Scene,camera:T.Perspec
       const range=T.MathUtils.clamp(camera.position.distanceTo(scene.look),1.2,60)
       focus.value+=(range-focus.value)*(1-Math.exp(-dt*5))
     }
-    if(stillImage) stillImage.autoUpdate=scenic.value>0
+    for(const setup of [current,next]) if(setup?.still) setup.still.autoUpdate=scenic.value>0
   }
-  return {pipeline,compose,glow,gpu,projectSun,clouds:sheet}
+  return {render,compose,glow,gpu,projectSun,clouds:sheet}
 }

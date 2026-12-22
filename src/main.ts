@@ -9,11 +9,12 @@ import { player } from './player'
 import { life } from './life'
 import { chimes } from './chimes'
 import { effects } from './effects'
+import { gentle, shaders } from './gentle'
 import { quality } from './quality'
 import { campaign } from './campaign'
 import { combat } from './combat'
 import { game } from './game'
-import { stage } from './contracts'
+import { emit, stage } from './contracts'
 import { fauna } from './fauna'
 import { foes } from './foes'
 import { landmarks } from './landmarks'
@@ -27,6 +28,17 @@ async function start() {
   const canvas=document.querySelector('canvas')!
   const renderer=new T.WebGPURenderer({canvas,forceWebGL:params.has('webgl'),powerPreference:'high-performance'})
   await Promise.all([renderer.init(),R.init()])
+  gentle(renderer)
+  // Verliert der Browser die Grafikkarte, hilft nur Neuladen. Das Spiel sagt es, statt stehen zu bleiben.
+  renderer.onDeviceLost=info=>{
+    console.error('Grafik verloren',info)
+    const note=document.createElement('button')
+    note.id='lost'
+    note.textContent='Die Grafikkarte hat ausgesetzt. Hier klicken, um weiterzuspielen.'
+    note.style.cssText='position:fixed;inset:0;margin:auto;width:min(90vw,460px);height:110px;z-index:99;font:18px system-ui;border:0;border-radius:14px;background:#12202c;color:#fff'
+    note.onclick=()=>location.reload()
+    document.body.append(note)
+  }
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(52,1,.1,1150)
@@ -51,7 +63,7 @@ async function start() {
   const enemies=foes(scene,world,battle)
   const guardians=bosses(scene,world,battle,hero)
   const training=dojo(scene,world,battle,hero,story)
-  const plot=storyline(scene,camera,hero,story,battle,enemies)
+  const plot=storyline(scene,camera,hero,story,battle,enemies,world)
   const adventure=game(scene,camera,hero,story,battle,notify)
   const post=effects(renderer,scene,camera,light.key)
   const graphics=quality(renderer,camera,light,post,vegetation.density)
@@ -68,39 +80,51 @@ async function start() {
   }
   if(params.has('debug')) {
     await graphics.debug()
-    Object.assign(window,{kazehana:{stage,scene,stream,enemies,guardians,training,plot,hero,story,battle,activity:animals.activity,graphics:graphics.state,gpu:post.gpu}})
+    Object.assign(window,{kazehana:{stage,emit,shaders,scene,stream,enemies,guardians,training,plot,hero,story,battle,activity:animals.activity,graphics:graphics.state,gpu:post.gpu}})
   }
   let last=performance.now(),calm=0
   const opened=last
-  /** Der Ladebildschirm geht erst, wenn die Bilder ruhig laufen, spätestens nach neun Sekunden. */
+  /** Der Ladebildschirm geht erst, wenn die Bilder ruhig laufen, und alle Shader stehen, spätestens nach 45 Sekunden. */
   function reveal(gap:number,now:number) {
-    calm=gap<.12?calm+1:0
-    if(calm>=12 || now-opened>9000) loading.remove()
+    calm=(gap<.12 || now-opened>12000) && shaders.ready?calm+1:0
+    if(!shaders.ready) loading.style.setProperty('--work',String(Math.min(1,shaders.begun/90)))
+    if(calm>=12 || now-opened>45000) loading.remove()
+  }
+  /** Ein Fehler in einem Teil darf nie das ganze Bild anhalten. Jeder wird einmal gemeldet. */
+  const failed=new Set<string>()
+  function guard(name:string,run:()=>void) {
+    try {run()}
+    catch(error) {
+      if(!failed.has(name)) console.error(`Fehler in ${name}`,error)
+      failed.add(name)
+    }
   }
   function frame(now:number) {
-    if(adventure.ui.paused || stage.paused) {last=now;requestAnimationFrame(frame);return}
+    requestAnimationFrame(frame)
+    if(adventure.ui.paused || stage.paused) {last=now;return}
     const gap=(now-last)/1000,real=Math.min(.1,Math.max(0,gap)),dt=real*stage.slow
-    graphics.sample(gap)
     last=now
     clock.value+=dt
-    plot.update(real,clock.value)
-    training.update(dt,clock.value)
-    guardians.update(dt,clock.value)
-    enemies.update(dt,clock.value)
-    beasts.update(dt,clock.value)
-    places.update(hero.position,clock.value)
-    stream.update(hero.position,dt)
-    vegetation.update(hero.position)
-    hero.animate(dt,clock.value)
-    animals.update(dt,clock.value)
-    if(until && clock.value>until){output.textContent='';until=0}
-    bells.update(clock.value)
-    adventure.update(dt,clock.value)
-    light.update()
-    post.projectSun()
-    post.pipeline.render()
+    const t=clock.value
+    guard('Handlung',()=>plot.update(real,t))
+    guard('Windhaus',()=>training.update(dt,t))
+    guard('Hüter',()=>guardians.update(dt,t))
+    guard('Kreaturen',()=>enemies.update(dt,t))
+    guard('Tiere',()=>beasts.update(dt,t))
+    guard('Orte',()=>places.update(hero.position,t))
+    guard('Gelände',()=>stream.update(hero.position,dt))
+    guard('Pflanzen',()=>vegetation.update(hero.position))
+    guard('Nami',()=>hero.animate(dt,t))
+    guard('Leben',()=>animals.update(dt,t))
+    if(until && t>until){output.textContent='';until=0}
+    guard('Klang',()=>bells.update(t))
+    guard('Anzeige',()=>adventure.update(dt,t))
+    guard('Licht',()=>light.update())
+    shaders.frame(gap,loading.isConnected)
+    guard('Bild',()=>{post.projectSun();post.render()})
+    // Solange Shader entstehen, sagt die Bildzeit nichts über die Grafikkarte.
+    if(shaders.pending===0) graphics.sample(gap)
     if(loading.isConnected) reveal(gap,now)
-    requestAnimationFrame(frame)
   }
   frame(last)
 }

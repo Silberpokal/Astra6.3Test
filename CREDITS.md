@@ -5,6 +5,7 @@
   und Meshoptimizer (MIT), inklusive Gelenkhierarchie und EXT_meshopt_compression.
   Die Bewegungen entstehen zur Laufzeit, inklusive Augen, Drachenohren,
   Pfoten, verformter Flügelmembran und Schalbänder.
+- Momos Körper mit Skelett, Flughaut und Wolkenflaum entsteht beim Start vollständig im Code (`src/momo.ts`).
 - Gelände, Berge, Architektur, Pflanzen, Himmel, Wasser, Tiere und Blütensiegel sind
   eigene Geometrie, Shader und Vektorgrafik. Keine extern geladenen Assets.
 - Das periodische Höhen- und Strömungsfeld für die Materialshader entsteht

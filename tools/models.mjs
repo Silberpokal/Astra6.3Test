@@ -69,27 +69,56 @@ for (let i = 0; i < 5; i++) {
 oval(coat, rice, 0,.338,.267,.02,.02,.018)
 const head = joint(coat, 'Head', 0,.73,-.018)
 oval(head, skin, 0,0,-.034,.205,.216,.199,0,20)
-oval(head, hair, 0,.046,.036,.23,.235,.212,0,20)
-oval(head, hair, 0,-.083,.183,.132,.139,.088)
-form(head, 0x9b4827, [[.078,.01],[.088,.528],[.117,.52],[.301,.062]],40)
-form(head, 0xffc46b, [[.106,.537],[.142,.46],[.292,.135],[.326,.052]],40)
-for (let i = 0; i < 32; i++) {
-  const x = Math.cos(i * tau / 32), z = Math.sin(i * tau / 32)
-  stroke(head, 0xd58943, [x*.532,.11,z*.532,.006],[x*.05,.328,z*.05,.002])
+oval(head, hair, 0,.05,.036,.236,.238,.216,0,24)
+oval(head, hair, 0,-.07,.13,.17,.17,.12,0,16)
+// Strähnen vom Scheitel über Stirn und Schläfen
+for (const [x, y, z, w] of [[-.17,.045,-.2,.034],[-.105,.07,-.232,.04],[-.035,.085,-.243,.036],[.04,.06,-.245,.042],[.11,.075,-.23,.038],[.172,.04,-.198,.034]])
+  stroke(head, hair, [x*.25,.27,-.06,w*.8],[x*.72,.215,-.185,w*1.15],[x,y+.06,z,w*.8],[x*1.08,y-.01,z+.004,.003])
+for (let i = 0; i < 9; i++) {
+  const a = (i-4)*.36, x = Math.sin(a), z = Math.cos(a)
+  stroke(head, i%2 ? 0x3a2740 : hair, [x*.09,.275,z*.07+.02,.04],[x*.225,.12,z*.2+.045,.052],[x*.235,-.08,z*.185+.05,.045],[x*.2,-.23-.02*(i%3),z*.15+.06,.004])
 }
-form(head, red, [[.09,.54],[.112,.54],[.125,.511]],40)
-form(head, leather, [[.258,.222],[.295,.142]])
-oval(head, gold,0,.321,0,.078,.047,.078)
+const hat = joint(head, 'Hat')
+form(hat, 0x9b4827, [[.078,.01],[.088,.528],[.117,.52],[.301,.062]],48)
+form(hat, 0xffc46b, [[.106,.537],[.142,.46],[.292,.135],[.326,.052]],48)
+for (let i = 0; i < 40; i++) {
+  const x = Math.cos(i * tau / 40), z = Math.sin(i * tau / 40)
+  stroke(hat, 0xd58943, [x*.532,.11,z*.532,.006],[x*.05,.328,z*.05,.002])
+}
+for (const [y, r] of [[.17,.39],[.225,.265]]) form(hat, 0xe0a04e, [[y-.004,r+.006],[y+.004,r-.006]],48)
+form(hat, red, [[.09,.54],[.112,.54],[.125,.511]],48)
+form(hat, leather, [[.258,.222],[.295,.142]])
+oval(hat, gold,0,.321,0,.078,.047,.078)
+for (const s of [-1,1]) {
+  stroke(hat, gold, [s*.22,.088,.104,.009],[s*.21,-.182,.11,.009])
+  oval(hat, red,s*.21,-.184,.11,.025,.068,.024)
+}
+// Zopf in vier Gliedern mit roter Schleife
+let pony = head
+for (let i = 0; i < 4; i++) {
+  pony = joint(pony, `Pony${i}`, 0, i ? -.165 : -.03, i ? 0 : .235)
+  const r = [.075,.082,.068,.045][i]
+  for (let k = 0; k < 5; k++) {
+    const a = k*tau/5+i, x = Math.cos(a)*r*.45, z = Math.sin(a)*r*.45
+    stroke(pony, k%2 ? 0x3a2740 : hair, [x*.6,.02,z*.6,r*.5],[x*1.2,-.09,z*1.2,r*.62],[x*.9,-.19,z*.9,i===3?.004:r*.5])
+  }
+  if (!i) {
+    form(pony, red, [[-.035,.06],[-.005,.072],[.025,.056]],14)
+    for (const s of [-1,1]) stroke(pony, red, [0,0,.05,.012],[s*.075,.04,.075,.03],[s*.12,.0,.07,.005])
+  }
+}
 const eyes = joint(head,'Eyes',0,-.016,-.217)
 stroke(head,0x962d3b,[-.032,-.091,-.212,.004],[0,-.102,-.213,.005],[.032,-.091,-.212,.004])
 for (const s of [-1, 1]) {
-  oval(head, hair, s*.184,-.086,-.114,.046,.18,.06,-s*.14)
-  oval(eyes, ink, s*.087,0,0,.021,.035,.014)
-  oval(eyes, rice, s*.084,.01,-.013,.008,.01,.008)
+  stroke(head, hair, [s*.19,.12,-.12,.05],[s*.212,-.05,-.135,.046],[s*.2,-.2,-.12,.03],[s*.185,-.29,-.105,.003])
+  oval(eyes, ink, s*.087,0,.002,.031,.045,.015,0,14)
+  oval(eyes, 0x2a7d86, s*.088,-.006,-.007,.022,.031,.012,0,12)
+  oval(eyes, ink, s*.088,-.001,-.012,.012,.018,.009)
+  oval(eyes, 0xffffff, s*.08,.016,-.019,.009,.011,.004)
+  oval(eyes, 0xc9fff0, s*.096,-.018,-.017,.005,.006,.004)
+  stroke(eyes, hair, [s*.05,.03,-.002,.004],[s*.086,.049,-.01,.007],[s*.125,.03,.008,.004],[s*.137,.037,.016,.001])
   stroke(head,hair,[s*.059,.049,-.218,.004],[s*.106,.056,-.198,.009],[s*.128,.043,-.186,.004])
   oval(head, 0xff866f, s*.128,-.064,-.18,.036,.012,.01)
-  stroke(head, gold, [s*.22,.088,.104,.009],[s*.21,-.182,.11,.009])
-  oval(head, red,s*.21,-.184,.11,.025,.068,.024)
   const arm = joint(coat, `Sleeve${s}`, s*.223,.424,0)
   form(arm, rice, [[-.36,.132,.138],[0,.096,.1],[.05,.04]],14)
   form(arm, red, [[-.384,.134,.139],[-.339,.137,.141]],14)
@@ -107,63 +136,23 @@ for (const s of [-1, 1]) {
   }
   oval(knee, ink,0,-.32,-.044,.089,.078,.15)
   const ribbon = joint(coat, `Silk${s}`, -.058,.54,.24)
-  const len = s === 1 ? .9 : 1.16
-  grid(ribbon,red,2,12,(u,v)=>[(u-.5)*(.123-.04*v),-.1*v+.043*Math.sin(v*8)+.014*Math.sin(u*Math.PI),len*v])
-  grid(ribbon,gold,2,1,(u,v)=>[(u-.5)*.09,-.09+.043*Math.sin(7.2)+.014*Math.sin(u*Math.PI),len*(.88+v*.035)])
+  const len = s === 1 ? 1.2 : 1.55
+  grid(ribbon,red,4,26,(u,v)=>[(u-.5)*(.123-.04*v),-.1*v+.043*Math.sin(v*8)+.014*Math.sin(u*Math.PI),len*v])
+  grid(ribbon,gold,4,1,(u,v)=>[(u-.5)*.09,-.09+.043*Math.sin(7.2)+.014*Math.sin(u*Math.PI),len*(.88+v*.035)])
 }
+// Kurzer Reiseumhang, außen Meerblau, Saum in Gold und Zinnober
+const cape = joint(coat, 'Cape', 0,.555,.13)
+const fall = (u, v, out = 0) => { const a = (u-.5)*(2.5-.5*v), r = .2+.13*v; return [Math.sin(a)*(r+out)*1.12, -.74*v-.05*Math.cos(a*2)*v, Math.cos(a)*(r+out)*.62-.06+.02*Math.sin(u*26)*v] }
+grid(cape, sea, 28, 16, (u, v) => fall(u, v))
+grid(cape, 0x1a6f7c, 28, 5, (u, v) => fall(u, .55+.27*v, .004))
+grid(cape, gold, 28, 1, (u, v) => fall(u, .9+.035*v, .006))
+grid(cape, red, 28, 1, (u, v) => fall(u, .945+.055*v, .006))
+for (const s of [-1,1]) oval(coat, gold, s*.17,.545,-.1,.03,.03,.02)
 oval(coat, leather,.218,.028,.129,.105,.124,.102)
 oval(coat, gold,.238,.044,.227,.025,.025,.017)
 
-const jade = 0x27b5a3, deep = 0x127183, pearl = 0xffedab, mint = 0x89f5ca
-const momo = joint(scene, 'Momo')
-oval(momo, jade,0,0,0,.507,.474,.901,0,24)
-oval(momo, pearl,0,-.196,-.029,.429,.323,.784,0,20)
-oval(momo, leather,0,.37,.05,.403,.16,.445)
-oval(momo, red,0,.415,.05,.409,.132,.408)
-const face = joint(momo,'Muzzle',0,.285,-.797)
-oval(face, jade,0,.129,0,.56,.493,.499,0,24)
-oval(face, pearl,0,-.021,-.349,.399,.242,.335,0,20)
-oval(face, mint,0,.052,-.417,.391,.186,.289,0,20)
-const dragonEyes = joint(face,'DragonEyes',0,.238,-.386)
-stroke(face,deep,[-.23,-.055,-.613,.009],[-.12,-.083,-.659,.009],[0,-.095,-.675,.009],[.12,-.083,-.659,.009],[.23,-.055,-.613,.009])
-for (const s of [-1,1]) {
-  oval(face, ink,s*.158,.128,-.664,.032,.025,.014)
-  oval(dragonEyes, ink,s*.314,0,0,.104,.145,.06)
-  oval(dragonEyes, 0xffffff,s*.334,.06,-.045,.035,.048,.022)
-  oval(dragonEyes, 0x87fddd,s*.298,-.062,-.052,.024,.022,.014)
-  oval(face, 0xf78c69,s*.427,.075,-.305,.078,.036,.047)
-  stroke(face, gold,[s*.248,.453,0,.111],[s*.335,.73,.146,.073],[s*.291,.844,.233,.047],[s*.345,.925,.31,.001])
-  stroke(face, gold,[s*.325,.696,.136,.057],[s*.47,.819,.142,.002])
-  const ear = joint(face,`Ear${s}`,s*.42,.24,.126)
-  oval(ear, deep,s*.129,.124,.01,.138,.354,.117,-s*.81)
-  oval(ear, mint,s*.14,.145,.059,.103,.268,.106,-s*.81)
-  for(let j=0;j<3;j++) oval(face,pearl,s*(.11+j*.072),.51-j*.053,-.308-j*.022,.028,.031,.025)
-  for(let i=0;i<3;i++) oval(face,deep,s*(.502-i*.047),.048-i*.099,.036,.103,.062,.282,s*.32)
-  for(const z of [-.43,.463]){
-    const leg = joint(momo,`${z<0?'Fore':'Hind'}${s}`,s*.356,-.237,z)
-    oval(leg, deep,0,0,0,.137,.244,.16,s*.45)
-    oval(leg, mint,s*.074,-.177,0,.123,.121,.206)
-    for (let j=-1;j<=1;j++) oval(leg,pearl,s*.074+j*.054,-.2,-.168,.026,.022,.049)
-  }
-  const wing = joint(momo,`Wing${s}`,s*.327,.145,-.172)
-  const ribs = [[0,0,0],[.57,.24,-.263],[1.48,.36,-.33],[1.325,.231,.2],[1.05,.168,.594],[.664,.118,.781],[.132,.036,.692]]
-  for (let i=1; i<ribs.length-1;i++) {
-    const a = ribs[i], b = ribs[i+1]
-    grid(wing,i===1 ? deep : mint,8,5,(u,v)=>{
-      const f=v*(1-(i>1?.146:0)*Math.sin(u*Math.PI))
-      return [s*f*(a[0]+(b[0]-a[0])*u), f*(a[1]+(b[1]-a[1])*u)+.078*Math.sin(Math.PI*v), f*(a[2]+(b[2]-a[2])*u)]
-    })
-    stroke(wing,i===1?gold:deep,[0,0,0,.055],[b[0]*s*.5,b[1]*.5+.078,b[2]*.5,.031],[b[0]*s,b[1],b[2],.009])
-  }
-}
-let tail = momo
-for (let j=0;j<8;j++) {
-  tail = joint(tail,`Tail${j}`,0,0,j ? .199 : .609)
-  const r = .27-j*.029
-  oval(tail,j===6?gold:jade,0,0,.064,r,r,.233)
-  oval(tail,gold,0,r,.06,r*.28,r*.543,r*.451)
-}
-for (let j=-1;j<=1;j++) oval(tail,mint,j*.103,0,.34,.076,.146,.253)
+// Momo hat ein Skelett und entsteht beim Start in src/momo.ts. Hier bleibt nur sein Platz.
+joint(scene, 'Momo')
 
 for (const [node,{pos,col,indices}] of parts) {
   if (!pos.length) continue

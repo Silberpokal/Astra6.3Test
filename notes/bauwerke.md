@@ -47,3 +47,15 @@ Maße in Weltkoordinaten. `src/landmarks/windhaus.ts` exportiert sie als `windha
 - Waffenwand: Westwand (x 29,7, z 77…83). Altar mit Windrolle: Südwand, Mitte (z 84,5).
 - Frei für Geräte und Puppen: Übungsfläche, Streifen vor der Ostwand (x 40,6…42,2, z 76…84) und der ganze Hof.
 - Der Weg vom Dorf sollte bei x 36, z 62 ankommen (Wunsch an gelaende).
+
+## Dörfer angeschlossen, Stand 22.12.2026
+
+- `hamletBuildings.ts` baute bisher alle zehn Dörfer in vier alten Stilen. Jetzt baut es nur die ersten `early` = 4. Die anderen sechs
+  (Funkenhall, Siebenstern, Lichterschilf, Perlengrund, Sturmhorst, Tausendlicht) kommen aus `landmarks/towns-*.ts`.
+- `landmarks/towns.ts` enthält auch neue Fassungen der ersten vier. `early=0` würde sie einschalten (ungetestet; der Teedampf in `village.ts` hängt am alten Platz).
+- Bau ab 420 m in Häppchen, Freigabe ab 560 m samt Kollision. `kit.erect` ist die Fassung in Schritten, `kit.raise` baut weiter sofort.
+- Geprüft: alle sechs bauen ohne Fehler und geben jede Kollision frei; Perlengrund auch über den echten Weg.
+- Offen: Einzelne Häppchen überschreiten 4 ms (gemessen bis 84 ms in Lichterschilf, 131 ms beim ersten Dorf überhaupt). Dort weitere `yield` setzen.
+- Offen: In Perlengrund und Sturmhorst liegt die Mitte des nächsten Kollisionskörpers 5,8 bis 5,9 m vom Zentrum, also knapp unter 6 m.
+- Offen: `built.people` (Bewohner der neuen Dörfer) nutzt noch niemand; `village.ts` stellt weiter seine eigenen Leute auf.
+- Nicht im Bild angesehen.

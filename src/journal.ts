@@ -101,7 +101,7 @@ export function journal(story:Campaign,hero:Hero,battle:Combat) {
       wrap.append(dot)
     }
     regions.forEach((r,i)=>{
-      const free=has(s.won,i),goal=tale.goals.some(g=>Math.hypot(g.x-r.x,g.z-r.z)<60)
+      const free=has(s.won,i) || tale.paths.includes(i),goal=tale.goals.some(g=>Math.hypot(g.x-r.x,g.z-r.z)<60)
       if(free) mark(r.x,r.z,r.name,'free',r.color,i)
       else if(!goal) mark(r.x,r.z,'','dim',r.color)
     })
