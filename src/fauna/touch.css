@@ -1,0 +1,9 @@
+#slay{position:absolute;left:50%;bottom:calc(var(--b) + 12vh - 52px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;min-height:42px;padding:0 20px 0 14px;
+  font:400 16px/1.1 var(--serif);color:#ffd9d2;border:0;white-space:nowrap;touch-action:none;user-select:none;-webkit-user-select:none;
+  background:linear-gradient(90deg,#a3121acc var(--hold,0%),transparent var(--hold,0%)),linear-gradient(90deg,transparent,#2a0a0fcc 18%,#2a0a0fcc 82%,transparent)}
+#slay[hidden]{display:none}
+#slay kbd{font-size:13px}
+@media (pointer:coarse){
+  #slay{bottom:calc(env(safe-area-inset-bottom) + 42% - 58px);padding:0 22px;min-height:48px;border-radius:24px;box-shadow:0 0 0 1px #ff8a7a66}
+  #slay kbd{display:none}
+}

@@ -1,24 +1,17 @@
+import { engine, live } from '../acoustics'
+
 // Stimmen und Schläge der Kreaturen, vollständig erzeugt. Der Ton vor dem Angriff hilft beim Parieren.
 export type Cry='notice'|'windup'|'swing'|'impact'|'hurt'|'clang'|'break'|'down'|'shot'|'heal'|'rise'
 
 export function voices() {
-  let audio:AudioContext|null=null,noise:AudioBuffer|null=null,out:GainNode|null=null
+  const {audio,white:noise}=engine,out=audio.createGain(),echo=audio.createGain()
+  out.gain.value=.62
+  echo.gain.value=.35
+  out.connect(engine.bus.voices)
+  out.connect(echo).connect(engine.room)
   const last=new Map<Cry,number>()
-  function open() {
-    if(audio) {void audio.resume();return}
-    audio=new AudioContext()
-    out=audio.createGain()
-    out.gain.value=.5
-    const limit=audio.createDynamicsCompressor()
-    out.connect(limit).connect(audio.destination)
-    noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate)
-    const data=noise.getChannelData(0)
-    for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
-  }
-  for(const name of ['pointerdown','keydown'] as const) addEventListener(name,open,{once:true})
-
   function tone(type:OscillatorType,from:number,to:number,length:number,volume:number,delay=0,wobble=0) {
-    const a=audio!,t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain()
+    const a=audio,t=a.currentTime+delay,o=a.createOscillator(),g=a.createGain()
     o.type=type
     o.frequency.setValueAtTime(from,t);o.frequency.exponentialRampToValueAtTime(Math.max(20,to),t+length)
     if(wobble){
@@ -27,21 +20,21 @@ export function voices() {
       l.connect(d).connect(o.frequency);l.start(t);l.stop(t+length)
     }
     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+Math.min(.02,length*.2));g.gain.exponentialRampToValueAtTime(.0001,t+length)
-    o.connect(g).connect(out!)
+    o.connect(g).connect(out)
     o.start(t);o.stop(t+length+.02)
   }
   function hiss(type:BiquadFilterType,from:number,to:number,length:number,volume:number,q=1,delay=0) {
-    const a=audio!,t=a.currentTime+delay,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain()
+    const a=audio,t=a.currentTime+delay,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain()
     s.buffer=noise;s.loop=true
     f.type=type;f.Q.value=q
     f.frequency.setValueAtTime(from,t);f.frequency.exponentialRampToValueAtTime(to,t+length)
     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(volume,t+length*.15);g.gain.exponentialRampToValueAtTime(.0001,t+length)
-    s.connect(f).connect(g).connect(out!)
+    s.connect(f).connect(g).connect(out)
     s.start(t,Math.random()*.5);s.stop(t+length+.02)
   }
   /** `pitch` ist die Grundlage der Art in Hz: 60 schwer, 400 klein. */
   return (cry:Cry,pitch:number,distance:number)=>{
-    if(!audio || audio.state!=='running' || distance>38) return
+    if(!live() || distance>38) return
     const now=audio.currentTime
     if(now-(last.get(cry)??-1)<.055) return
     last.set(cry,now)

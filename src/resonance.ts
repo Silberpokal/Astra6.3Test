@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, cameraWorldMatrix, cos, cross, float, mix as blend, positionGeometry, positionView, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl'
+import { clone as copyRig } from 'three/addons/utils/SkeletonUtils.js'
 import { abilities, arms, type FieldKind, type Strike } from './arms'
 import type { Save } from './campaign'
 import { type Gesture, swingAim, tip, windBlue } from './choreography'
@@ -351,7 +352,7 @@ function ghosts(scene:T.Scene,nami:T.Object3D,capacity=4) {
     m.colorNode=tint.mul(1.5)
     // Dicht vor der Kamera verschwindet es, sonst verdeckt ein zurückgelassenes Bild den Kampf.
     m.opacityNode=strength.mul(band).mul(smoothstep(2,4.4,positionView.z.negate()))
-    const copy=nami.clone(),root=new T.Group()
+    const copy=copyRig(nami),root=new T.Group()
     copy.traverse(o=>{if(o instanceof T.Mesh || o instanceof T.InstancedMesh) {o.material=m;o.castShadow=o.receiveShadow=false}})
     // Waffen und Ketten bleiben im Nachbild weg; ihre Formen hängen von der laufenden Geste ab.
     const extra:T.Object3D[]=[]

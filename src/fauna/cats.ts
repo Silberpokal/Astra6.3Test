@@ -115,6 +115,59 @@ export const schattenkatze:Kind={
   pose:catRig.pose
 }
 
+type TomLook={top:number,low:number,ink:number,
+  /** Stärke der Tigerstreifen, weiße Pfoten und Brust, Farbe der Schwanzspitze. */
+  stripe:number,white:number,tip:number,iris:number,nose:number,
+  /** Leuchtendes Mal auf der Stirn. */
+  mark?:number}
+const pet:Plan={...cat,muzzle:[0,.655,.585],perk:-.3,curve:-.05,skull:1.36,
+  tail:[[0,.53,-.44],[0,.5,-.58],[0,.47,-.73],[0,.47,-.89]]}
+const petRig=quad(pet)
+/** Hauskatzen: kleiner und runder als die Wildnis, mit Tigerfell und weißen Socken. */
+const toms=(o:TomLook)=>(q:number)=>{
+    const c=new Clay(q)
+    const base=coat({top:o.top,low:o.low,at:-.45,soft:.7,ink:o.ink,mark:.25,grain:.42})
+    const bars=(d:{x:number,y:number,z:number})=>fade(Math.sin(d.z*58+noise(d.y*9,d.z*7)*4.5+d.y*9),.15,.75)
+    const pelt=then(base,over(o.ink,d=>o.stripe*bars(d)*fade(d.ny,-.55,.1)))
+    const socks=over(0xfffaf2,d=>o.white*(fade(d.y,.17,.1)+fade(d.z,.12,.22)*fade(d.ny,.15,-.35)))
+    const body=then(pelt,over(o.ink,d=>o.stripe*.7*fade(Math.abs(d.x),.02,.008)*fade(d.ny,.6,.9)),socks)
+    const trunk=c.loft([
+      [0,.5,-.46,.055,.065,0],[0,.495,-.4,.095,.112,0],[0,.48,-.27,.11,.13,0],[0,.465,-.1,.104,.118,.5],[0,.465,.06,.108,.126,1],
+      [0,.485,.19,.104,.134,1],[0,.54,.29,.084,.11,1.8],[0,.62,.36,.07,.085,2.7],[0,.69,.41,.066,.074,3.7]
+    ],{brush:body,sides:18,steps:4,wrap:[4,3]})
+    limbs(c,pet,trunk,body,[[.052,.092],[.048,.066],[.036,.043],[.031,.034],[.029,.032],[.03,.033],[.033,.037]],
+      [[.066,.125],[.062,.096],[.041,.054],[.03,.037],[.028,.036],[.028,.033],[.032,.037]],{paw:.042,color:o.nose})
+    const plume=c.loft([[0,.525,-.41,.036,.036,8],[0,.505,-.54,.037,.037,8.6],[0,.475,-.69,.038,.038,9.6],[0,.465,-.84,.038,.038,10.6],[0,.47,-.97,.034,.034,11],[0,.48,-1.05,.012,.012,11]],
+      {brush:then(base,over(o.ink,d=>o.stripe*fade(Math.sin(d.s*44),.1,.7)),over(o.tip,d=>fade(d.s,.8,.88))),sides:11,steps:4,wrap:[3,3]})
+    c.fluff(plume,{count:60,length:[.03,.055],width:.01,flow:[0,-.1,-1],lift:.4,seed:41})
+    const face=then(base,over(o.ink,d=>o.stripe*.9*fade(Math.abs(Math.abs(d.x)-.022),.009,.003)*fade(d.ny,.5,.8)*fade(d.z,.5,.46)),
+      over(o.ink,d=>o.stripe*.7*fade(Math.abs(Math.sin(d.y*120)),.35,.1)*fade(Math.abs(d.nx),.55,.85)*fade(d.z,.5,.46)),
+      over(0xfffaf2,d=>Math.max(o.white,.35)*(fade(d.z,.525,.55)*fade(Math.abs(d.x),.05,.03)+fade(d.ny,-.1,-.6))))
+    c.loft([[0,.695,.37,.056,.06,4],[0,.725,.425,.088,.081,4],[0,.722,.485,.088,.076,4],[0,.697,.53,.062,.054,4],[0,.683,.555,.04,.036,4]],{brush:face,sides:17,steps:4,wrap:[3,6]})
+    if(o.mark!==undefined) c.leaf([0,.795,.462],[0,.765,.517],.011,[0,.7,.7],4,flat(o.mark,{glow:.9,grain:0}),{steps:4,root:.1,peak:.6})
+    for(const s of [1,-1]){
+      const i=s>0?0:1
+      c.eye([s*.045,.735,.522],.0232,5,{iris:o.iris,glow:.12,out:[s*.5,.06,1],tall:.95})
+      c.ball([s*.018,.677,.57],[.026,.021,.02],4,flat(0xfff8ee,{grain:.25}),{sides:9})
+      c.ball([s*.05,.69,.533],[.03,.028,.03],4,face,{sides:9})
+      c.leaf([s*.047,.785,.43],[s*.083,.885,.41],.04,[s*.28,-.05,1],6+i,pelt,{camber:-.6,root:.95,peak:.12,steps:5})
+      c.leaf([s*.05,.789,.437],[s*.08,.866,.418],.026,[s*.28,-.05,1],6+i,flat(0xf0b5a8,{grain:.3}),{camber:-.6,root:.95,peak:.12,steps:4})
+    }
+    c.ball([0,.692,.588],[.0115,.0085,.008],4,flat(o.nose,{grain:0}),{sides:8})
+    whiskers(c,[.034,.678,.58],.13)
+    c.fluff(trunk,{count:44,length:[.03,.06],width:.011,flow:[0,-1,-.2],lift:.34,seed:15,where:(_x,y,z,_n,nz)=>fade(z,.17,.27)*fade(nz,-.1,.4)*fade(y,.66,.58)})
+    return c
+}
+const tom=(name:string,look:TomLook):Kind=>({
+  name,biome:-1,tame:'home',...petRig,size:[.6,.7],radius:.3,
+  ways:{move:'ground',walk:.62,run:5.2,herd:[1,2],space:1.6,fear:1.1,curious:1,range:7,slope:.9,
+    mood:{sit:3.4,rest:3,roam:2.4,watch:1,play:1.2}},
+  sculpt:toms(look),pose:petRig.pose
+})
+export const rotkater=tom('Rotkater',{top:0xd98140,low:0xffe3bd,ink:0xa04a18,stripe:.85,white:.9,tip:0xfff3e2,iris:0x9fc24a,nose:0xe58f88})
+export const mondkatze=tom('Mondkatze',{top:0x5d6684,low:0xb9c2dc,ink:0x353c58,stripe:.35,white:0,tip:0xdfe8ff,iris:0xffc94a,nose:0x4a4358,mark:0xcfe4ff})
+export const glueckskatze=tom('Glückskatze',{top:0xf7eee0,low:0xffffff,ink:0x4a3630,stripe:.5,white:1,tip:0xd98140,iris:0x6fb7c9,nose:0xeb9a94})
+
 const fox:Plan={
   hips:[0,.4,-.26],chest:[0,.4,-.04],neck:[0,.42,.2],nape:[0,.5,.27],head:[0,.565,.32],eyes:[0,.605,.41],ear:[.05,.67,.35],
   tail:[[0,.42,-.36],[0,.38,-.5],[0,.33,-.64],[0,.3,-.78]],

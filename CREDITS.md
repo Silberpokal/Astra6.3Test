@@ -16,7 +16,7 @@
 - Die bereitgestellte Videoreferenz diente zur lokalen Analyse von Bildaufbau,
   Farben und Bewegung. Weder Einzelbilder noch Video, Audio oder fremde
   Spielmodelle sind Teil des Builds.
-- Dorfbevölkerung, Hasen und Füchse, regionale Pflanzen und Kristalle,
+- Dorfbevölkerung, regionale Pflanzen und Kristalle,
   Arenaarchitektur, die fünf Hüter und Namis Ausrüstung sind eigene,
   parametrisch erzeugte Formen. Ihre Bewegung, die Kampfmarkierungen,
   Polarlichter und Flugringe entstehen zur Laufzeit. Das Reisebuch zeichnet
@@ -33,7 +33,14 @@
 - Die 14 Kreaturen samt Geräuschen und Effekten (`src/foes/`), die zehn Waffenmodelle
   (`src/armory.ts`) und Namis Posen (`src/poses.ts`) entstehen vollständig im Code,
   ohne fremde Vorlagen.
-- Das Glockenmotiv und die Kampfklänge werden mit der Web Audio API aus
-  Sinustönen synthetisiert.
+- Alle 29 Tierarten (`src/fauna/`) sind eigene, im Code geformte Körper mit eigenem Skelett. Gangarten,
+  Streicheln und Schlachten, Messer, Bluttropfen und Lachen (`src/fauna/touch.ts`) entstehen zur Laufzeit,
+  ohne fremde Modelle, Bewegungsdaten oder Texturen.
+- Alle Klänge werden mit der Web Audio API gerechnet: Raum und Mischung in `src/acoustics.ts`; Tritte, Kampf,
+  Flug, Umgebung, Tierstimmen und Oberfläche in `src/soundscape.ts`; Musik, Wind und Szenen in `src/chimes.ts`;
+  Kreaturen in `src/foes/voice.ts`, Windhaus in `src/dojo/sound.ts`. Keine Aufnahmen.
+- Clawd, das Maskottchen von Claude Code, gehört als Figur zu Anthropic. Das Spiel ist eine Fan-Hommage und kein
+  offizielles Produkt. Modell, Bewegungen, Zeichen, Stimme und Laden (`src/clawd/`) sind selbst im Code erzeugt,
+  ohne fremde Dateien.
 - Three.js mit GLTFLoader und TSL (MIT), Rapier (Apache-2.0), lil-gui (MIT). Die Oberfläche
   nutzt lokale Systemschriften.

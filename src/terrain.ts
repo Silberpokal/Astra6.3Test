@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu'
 import R from '@dimforge/rapier3d-compat'
 import { matte, mix, noise, paint, random, Shapes, smooth, tau } from './geometry'
+import { shopSite } from './clawd/site'
 import { dojoSite } from './contracts'
 import { carve, gates, lay, raster, route, soften, wildHeight } from './biomes'
 import { ground as blank, groundGeometry, groundMaterials, paintGround } from './soil'
@@ -85,12 +86,15 @@ function elevation(x:number,z:number) {
 }
 
 // Das Windhaus steht auf einer ebenen Stufe über dem Dorf.
-const yard=17
+const yard=17,terrace=15.4
 const court=(x:number,z:number)=>Math.hypot(Math.max(0,Math.abs(x-dojoSite.x)-13.4),Math.max(0,Math.abs(z-dojoSite.z)-13.4))
 function settled(x:number,z:number) {
   const market=(1-smooth(Math.abs(x-2),22,36))*(1-smooth(Math.abs(z-45),11,18))
   const y=mix(elevation(x,z),10+(z-40)*.125,market),d=court(x,z)
-  return d<17?mix(yard,y,smooth(d,.4,17)):y
+  const h=d<17?mix(yard,y,smooth(d,.4,17)):y
+  // Der Clawd-Laden steht eben, ohne hohen Sockel im Hang.
+  const s=Math.hypot(Math.max(0,Math.abs(x-shopSite.x)-3.7),Math.max(0,Math.abs(z-shopSite.z)-2.9))
+  return s<4?mix(terrace,h,smooth(s,0,4)):h
 }
 
 /** Wege vom Dorf zu den vier Toren des Passes und zum Windhaus. */
@@ -144,7 +148,9 @@ export function trail(x:number,z:number) {
   const road=Math.abs(x-avenue(z))+Math.max(0,Math.abs(z+30)-106)
   const plaza=Math.max(Math.abs(x-2)-4.1,Math.abs(z-40)-4)
   const lane=Math.abs(z-48)+Math.max(0,Math.abs(x-2)-20)
-  return Math.min(pass,road,plaza,lane,route(x,z).d-.7,court(x,z)-.6) - .6*noise(x*1.4,z*1.4)
+  // Clawd-Laden mit Vorplatz
+  const shop=Math.max(Math.abs(x-shopSite.x)-3.9,Math.abs(z-shopSite.z+1.6)-4.6)
+  return Math.min(pass,road,plaza,lane,route(x,z).d-.7,court(x,z)-.6,shop) - .6*noise(x*1.4,z*1.4)
 }
 
 export function terrain(scene:T.Scene,world:R.World) {

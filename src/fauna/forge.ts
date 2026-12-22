@@ -9,7 +9,7 @@ export type Parcel={name:string,shapes:[near:Shape,far:Shape]}
 export function shapes(name:string):[Shape,Shape] {
   const kind=roster.find(k=>k.name===name)!
   return [1,.5].map(q=>{
-    const c=kind.sculpt(q)
+    const c=kind.sculpt(q).crease()
     return {position:new Float32Array(c.position),normal:new Float32Array(c.normal),tint:new Float32Array(c.tint),ink:new Float32Array(c.ink),
       weave:new Float32Array(c.weave),joint:new Float32Array(c.joint),index:new Uint32Array(c.index)}
   }) as [Shape,Shape]

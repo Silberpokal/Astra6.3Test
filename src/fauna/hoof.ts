@@ -204,6 +204,31 @@ export const ascheross:Kind={
   ways:{...wildpferd.ways,herd:[2,4],curious:.35,fear:9},
   sculpt:horses({top:0x2f282d,low:0x54444a,ink:0x120d11,sock:0x171116,dapple:0x7a5a52,blaze:0xff8a3a,muzzle:0x120d11,mane:[0xb32a12,0xffb347],ember:.85})
 }
+/** Zottelrind: die Kuh der Dörfer, mit Blütenkranz zwischen den Hörnern. */
+export const zottelrind:Kind={
+  ...sturmyak,name:'Zottelrind',biome:-1,tame:'yard',size:[.88,1],
+  ways:{...sturmyak.ways,herd:[2,3],space:3.6,fear:1.3,curious:.7,walk:.85,run:6,range:13,mood:{graze:5,rest:2.6,roam:1.6,watch:.8}},
+  sculpt:yaks({top:0xa9592a,low:0x7a3a1e,ink:0x5e2812,frost:0xd99a5c,skirt:150,tip:0xd58c4c,nose:0xe7b9a4,iris:0x4a2a16,glow:0,crown(c,s) {
+    c.loft([[s*.1,1.3,.87,.055,.055,4],[s*.27,1.31,.87,.05,.05,4],[s*.43,1.38,.92,.038,.038,4],[s*.5,1.52,.98,.007,.007,4]],
+      {brush:then(flat(0xf0dfc0,{grain:.4}),over(0x4a3426,d=>fade(d.s,.72,1))),sides:10,steps:4,caps:[0,1.4]})
+  },extra(c) {
+    const rng=random(31),blooms=c.fine?9:4
+    for(let i=0;i<blooms;i++) {
+      const a=(i/(blooms-1)-.5)*2.3,p:Point=[Math.sin(a)*.14,1.335-.05*Math.abs(a),.93+.03*Math.cos(a)],color=[0xffd9e6,0xfff0c4,0xff9ab5][i%3]
+      for(let j=0;j<5;j++) {const b=j*Math.PI*.4+rng();c.leaf(p,[p[0]+Math.cos(b)*.036,p[1]+.02,p[2]+Math.sin(b)*.036],.016,[0,1,.2],4,flat(color,{grain:.1}),{steps:2,root:.45})}
+      c.ball([p[0],p[1]+.013,p[2]],[.009,.007,.009],4,flat(0xf2b33a,{grain:0}),{sides:6})
+    }
+  }})
+}
+/** Dorfziege: gescheckt, frech, mit kurzen Hörnern. */
+export const dorfziege:Kind={
+  ...steinbock,name:'Dorfziege',biome:-1,tame:'yard',size:[.74,.88],
+  ways:{...steinbock.ways,herd:[2,4],space:2.2,fear:1.2,curious:1,walk:.95,run:6,range:13,mood:{graze:3.6,rest:1.4,roam:2.2,watch:1.2,play:1.4}},
+  sculpt:goats({top:0xf1e6d2,low:0xffffff,ink:0x8a6a4e,dark:0x7a5238,beard:0xfff4e0,iris:0xe0b04a,crown(c,s) {
+    c.loft([[s*.042,1.3,.57,.03,.036,4],[s*.055,1.4,.545,.026,.031,4],[s*.085,1.48,.47,.018,.022,4],[s*.115,1.5,.38,.005,.006,4]],
+      {brush:then(flat(0x8b7560,{grain:.6}),over(0x43352d,d=>fade(d.s,.6,1))),sides:9,steps:4,caps:[0,1.4]})
+  }})
+}
 /** Moorbüffel: schwer, nass und meistens mit einem kleinen Garten auf dem Rücken. */
 export const moorbueffel:Kind={
   ...sturmyak,name:'Moorbüffel',biome:6,size:[1,1.18],

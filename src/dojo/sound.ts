@@ -1,16 +1,13 @@
-// Trommel, Holz, Wasser und Glocke, alles gerechnet. Das Audiogerät öffnet erst beim ersten Training.
+import { engine } from '../acoustics'
+
+// Trommel, Holz, Wasser und Glocke, alles gerechnet, auf dem gemeinsamen Tongerät.
 export function sound() {
-  let audio:AudioContext|undefined,noise:AudioBuffer|undefined,out:GainNode|undefined
+  const {audio,white:noise}=engine,out=audio.createGain(),echo=audio.createGain()
+  out.gain.value=.6
+  echo.gain.value=.3
+  out.connect(engine.bus.effects)
+  out.connect(echo).connect(engine.room)
   function open() {
-    if(!audio) {
-      audio=new AudioContext()
-      out=audio.createGain()
-      out.gain.value=.55
-      out.connect(audio.destination)
-      noise=audio.createBuffer(1,audio.sampleRate,audio.sampleRate)
-      const data=noise.getChannelData(0)
-      for(let i=0;i<data.length;i++) data[i]=Math.random()*2-1
-    }
     if(audio.state==='suspended') void audio.resume()
     return audio
   }
@@ -22,12 +19,12 @@ export function sound() {
     gain.gain.setValueAtTime(.0001,start)
     gain.gain.exponentialRampToValueAtTime(level,start+.006)
     gain.gain.exponentialRampToValueAtTime(.0001,start+length)
-    osc.connect(gain).connect(out!)
+    osc.connect(gain).connect(out)
     osc.start(start);osc.stop(start+length+.03)
   }
   function hiss(frequency:number,q:number,length:number,level:number,type:BiquadFilterType='bandpass',to=frequency,rise=.005) {
     const a=open(),start=a.currentTime,source=a.createBufferSource(),filter=a.createBiquadFilter(),gain=a.createGain()
-    source.buffer=noise!
+    source.buffer=noise
     source.loop=true
     filter.type=type;filter.Q.value=q
     filter.frequency.setValueAtTime(frequency,start)
@@ -35,7 +32,7 @@ export function sound() {
     gain.gain.setValueAtTime(.0001,start)
     gain.gain.exponentialRampToValueAtTime(level,start+rise)
     gain.gain.exponentialRampToValueAtTime(.0001,start+length)
-    source.connect(filter).connect(gain).connect(out!)
+    source.connect(filter).connect(gain).connect(out)
     source.start(start,Math.random()*.5);source.stop(start+length+.03)
   }
   return {

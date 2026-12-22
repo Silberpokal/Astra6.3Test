@@ -40,8 +40,13 @@ export function fauna(scene:T.Scene) {
         const first=claim(pen.rig.n)
         if(first<0) break
         kind.pose(pen.rig,b,t)
+        if(c.held) {
+          const [,,ny,nz]=kind.joints[3],[,,hy,hz]=kind.joints[4]
+          pen.rig.point(3,0,(ny+hy)*.5-kind.shape.length*.09,(nz+hz)*.5,c.throat)
+        }
         pen.rig.bake(bones,first)
-        pen.stock.place(c.distance>(stage.shot?60:32),first,b.tone,b.glow,b.presence)
+        // Ab 2 zählt der Leuchtwert als Blut im Fell (hide.ts).
+        pen.stock.place(c.distance>(stage.shot?60:32),first,b.tone,b.wound?2+b.wound:b.glow,b.presence)
       }
       for(const {stock} of stall.made.values()) stock.flush()
       commit()

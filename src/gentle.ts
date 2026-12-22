@@ -1,4 +1,5 @@
 import type * as T from 'three/webgpu'
+import { ViewportSharedTextureNode } from 'three/webgpu'
 
 /*
  * Kein Stehenbleiben beim ersten Anblick. Normalerweise baut WebGPU jeden neuen Shader in dem Bild, in dem er zum
@@ -30,7 +31,30 @@ export const shaders={
   }
 }
 
+/*
+ * Three hält für `viewportSharedTexture` (Durchsicht im Wasser) eine einzige Bildkopie für alle Durchgänge. Sieht man
+ * den Dorfsee und einen Waldsee zugleich, zeichnet der See mitten im Hauptbild sein kleineres Spiegelbild. Die Kopie
+ * wird dabei umgebaut, obwohl das Hauptbild sie noch braucht: „Destroyed texture used in a submit“, und das Bild steht,
+ * solange Wasser im Blick ist. Deshalb bekommt jedes Ziel seine eigene Kopie.
+ */
+type Reference=T.RenderTarget|T.CanvasTarget
+type Behind={value:T.Texture,defaultFramebuffer:T.Texture,getTextureForReference(at?:Reference|null):T.Texture,
+  updateReference(frame:{renderer:T.WebGPURenderer}):T.Texture}
+function separate() {
+  const copies=new WeakMap<Reference,T.Texture>(),node=ViewportSharedTextureNode.prototype as unknown as Behind
+  node.getTextureForReference=function(at=null) {
+    if(!at) return this.defaultFramebuffer
+    let copy=copies.get(at)
+    if(!copy) copies.set(at,copy=this.defaultFramebuffer.clone())
+    return copy
+  }
+  node.updateReference=function({renderer}) {
+    return this.value=this.getTextureForReference(renderer.getRenderTarget() ?? renderer.getCanvasTarget())
+  }
+}
+
 export function gentle(renderer:T.WebGPURenderer) {
+  separate()
   const inside=renderer as unknown as Inside,{backend}=inside
   const create=backend.createRenderPipeline.bind(backend)
   backend.createRenderPipeline=(job,promises)=>{

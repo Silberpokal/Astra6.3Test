@@ -232,6 +232,7 @@ export function architecture(scene:T.Scene,world:R.World) {
       }
       roof(x,y+h,z,r,r*.64)
       solid(x,y+h*.6,z,r*1.4,h*1.28,r*1.4)
+      if(f===floors-1) solid(x,y+h+r*.64-.1,z,r*.42,.2,r*.42)
       y+=h+(f===floors-1?r*.64:.85)
     }
     work.rod([x,y-.35,z],[x,y+3.6,z],.22,.03,gold)
@@ -311,6 +312,7 @@ export function architecture(scene:T.Scene,world:R.World) {
     }
     roof(x,y+3.07,z,r,r*.51)
     work.box(x,y+3.02+r*.51,z,r*.45,.19,r*.45,jade)
+    solid(x,y+3.02+r*.51,z,r*.45,.19,r*.45)
   }
   for(let i=0;i<15;i++){
     const x=-32+i*2,z=-34,y=ground(x,z)
@@ -321,6 +323,8 @@ export function architecture(scene:T.Scene,world:R.World) {
   }
   work.mesh(scene,timber)
   roofs.mesh(scene,tiles())
+  // Begehbar sind genau die Ziegel, die man sieht.
+  world.createCollider(R.ColliderDesc.trimesh(new Float32Array(roofs.vertices),new Uint32Array(roofs.indices),R.TriMeshFlags.FIX_INTERNAL_EDGES))
   const paper=new T.MeshBasicNodeMaterial({vertexColors:true,side:T.DoubleSide})
   const p=positionWorld
   const lattice=cos(p.y.mul(31)).mul(.12).add(.81).add(sin(p.x.add(p.z).mul(29)).mul(.08))

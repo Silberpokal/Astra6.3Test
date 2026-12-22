@@ -336,6 +336,33 @@ export class Clay {
     }
   }
 
+  /**
+   * Weiche Eigenschatten in Falten, zwischen den Beinen und unter dem Hals. Ein grobes Raster der eigenen Form genügt:
+   * Wo nahe vor der Oberfläche wieder Körper liegt, kommt weniger Licht hin.
+   */
+  crease(strength=.42) {
+    const {position:p,normal:n,tint,ink}=this,count=this.count,low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9]
+    for(let i=0;i<count;i++) for(let k=0;k<3;k++) {low[k]=Math.min(low[k],p[i*3+k]);high[k]=Math.max(high[k],p[i*3+k])}
+    const cell=Math.max(high[0]-low[0],high[1]-low[1],high[2]-low[2])/30,full=new Set<number>()
+    const key=(x:number,y:number,z:number)=>(Math.floor((x-low[0])/cell)+8)*16384+(Math.floor((y-low[1])/cell)+8)*128+Math.floor((z-low[2])/cell)+8
+    for(let i=0;i<count;i++) full.add(key(p[i*3],p[i*3+1],p[i*3+2]))
+    for(let i=0;i<count;i++) {
+      if(tint[i*4+3]>.3) continue
+      const x=p[i*3],y=p[i*3+1],z=p[i*3+2],nx=n[i*3],ny=n[i*3+1],nz=n[i*3+2]
+      // Zwei Achsen quer zur Normalen.
+      const flat=Math.abs(ny)<.9,l=flat?Math.hypot(nx,nz):Math.hypot(ny,nz),ax=flat?nz/l:0,ay=flat?0:-nz/l,az=flat?-nx/l:ny/l
+      const bx=ny*az-nz*ay,by=nz*ax-nx*az,bz=nx*ay-ny*ax
+      let hit=0
+      for(const [u,v] of [[0,0],[.8,0],[-.8,0],[0,.8],[0,-.8]]) for(const [r,w] of [[2.4,.5],[3.8,.3],[5.6,.2]]) {
+        const d=r*cell/Math.hypot(1,u,v)
+        if(full.has(key(x+(nx+ax*u+bx*v)*d,y+(ny+ay*u+by*v)*d,z+(nz+az*u+bz*v)*d))) hit+=w
+      }
+      const dark=1-strength*Math.min(1,hit/3.2)
+      for(let k=0;k<3;k++) {const w=k?dark:Math.sqrt(dark)*.3+dark*.7;tint[i*4+k]*=w;ink[i*4+k]*=w}
+    }
+    return this
+  }
+
   geometry():T.InstancedBufferGeometry {
     const g=new T.InstancedBufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.position,3))

@@ -1,5 +1,6 @@
 import type * as T from 'three/webgpu'
 import type { Campaign } from './campaign'
+import { engine } from './acoustics'
 import { tale } from './story/shared'
 
 // Aller Ton entsteht hier mit der Web Audio API: Windbett, Musik nach Lage, Stimmlaute, Akzente.
@@ -42,34 +43,17 @@ export const sound={
 }
 
 export function chimes(_scene:T.Scene,_story:Campaign,_notify:(text:string)=>void) {
-  const audio=new AudioContext()
-  const main=audio.createGain(),press=audio.createDynamicsCompressor(),score=audio.createGain()
+  // Gerät, Raum und Schienen gehören acoustics.ts; hier entstehen Musik, Wind und die Klänge der Szenen.
+  const {audio,main:output,room,noise}=engine,main=engine.bus.effects,score=audio.createGain()
   const stored=Number(localStorage.getItem('kazehana.ton')??.8)
   sound.volume=Number.isFinite(stored)?Math.max(0,Math.min(1,stored)):.8
-  main.gain.value=sound.volume
-  main.connect(press).connect(audio.destination)
-  score.connect(main)
-  // Nachhall: einfache Faltung aus abklingendem Rauschen.
-  const room=audio.createConvolver(),wet=audio.createGain()
-  const tail=audio.createBuffer(2,audio.sampleRate*2.6,audio.sampleRate)
-  for(let c=0;c<2;c++) {
-    const data=tail.getChannelData(c)
-    for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length)**3.2
-  }
-  room.buffer=tail
-  wet.gain.value=.22
-  room.connect(wet).connect(main)
+  output.gain.value=sound.volume
+  score.connect(engine.bus.music)
   score.connect(room)
   sound.setVolume=value=>{
     sound.volume=value
-    main.gain.setTargetAtTime(value,audio.currentTime,.05)
+    output.gain.setTargetAtTime(value,audio.currentTime,.05)
     localStorage.setItem('kazehana.ton',String(value))
-  }
-  const noise=audio.createBuffer(1,audio.sampleRate*4,audio.sampleRate)
-  {
-    const data=noise.getChannelData(0)
-    let low=0
-    for(let i=0;i<data.length;i++) {low+=.12*((Math.random()*2-1)-low);data[i]=low*2.6}
   }
   function hiss(filter:BiquadFilterType,frequency:number,q:number) {
     const source=audio.createBufferSource(),band=audio.createBiquadFilter(),gain=audio.createGain()
@@ -83,11 +67,7 @@ export function chimes(_scene:T.Scene,_story:Campaign,_notify:(text:string)=>voi
     return {source,band,gain}
   }
   const breeze=hiss('bandpass',420,.7),whistle=hiss('bandpass',1250,5)
-  for(const bed of [breeze,whistle]) {bed.gain.connect(main);bed.source.start()}
-  function enable() {if(audio.state==='suspended') void audio.resume()}
-  for(const event of ['pointerdown','keydown','touchend']) addEventListener(event,enable)
-  document.addEventListener('visibilitychange',()=>{if(document.hidden) void audio.suspend();else enable()})
-
+  for(const bed of [breeze,whistle]) {bed.gain.connect(engine.bus.ambience);bed.source.start()}
   const live=()=>audio.state==='running'
   function tone(type:OscillatorType,hz:number,at:number,attack:number,hold:number,release:number,level:number,out:AudioNode,glide=0) {
     const osc=audio.createOscillator(),gain=audio.createGain(),end=at+attack+hold+release

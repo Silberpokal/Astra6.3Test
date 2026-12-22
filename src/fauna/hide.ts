@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu'
 import { attribute, cameraPosition, clamp as limit, dot, float, Fn, frontFacing, int, interleavedGradientNoise, ivec2, mix as blend, normalGeometry,
-  normalLocal, normalViewGeometry, normalWorld, positionGeometry, positionViewDirection, positionWorld, screenCoordinate, sin, texture, textureLoad, vec3, vec4 } from 'three/tsl'
+  normalLocal, normalViewGeometry, normalWorld, positionGeometry, positionViewDirection, positionWorld, screenCoordinate, sin, texture, textureLoad, vec2, vec3, vec4 } from 'three/tsl'
 import { clamp, random, smooth, tau } from '../geometry'
 import { clock, cloudLight, sun } from '../weather'
 
@@ -91,17 +91,24 @@ function hide() {
   const averted=dot(normalViewGeometry,positionViewDirection).lessThan(-.12).and(frontFacing.not())
   mat.normalNode=normalViewGeometry.mul(averted.select(float(-1),float(1))).normalize()
   const tint=attribute<'vec4'>('tint','vec4'),ink=attribute<'vec4'>('ink','vec4'),weave=attribute<'vec4'>('weave','vec4')
-  const print=texture(atlas(),weave.xy)
+  const print0=atlas(),print=texture(print0,weave.xy)
   const kind=weave.z
   const mask=blend(blend(blend(print.r,print.g,limit(kind,0,1)),print.b,limit(kind.sub(1),0,1)),print.a,limit(kind.sub(2),0,1))
   const view=cameraPosition.sub(positionWorld).normalize()
   const rim=dot(view,normalWorld).abs().oneMinus().pow(3)
-  const pelt=blend(tint.rgb,ink.rgb,mask.mul(ink.a))
-    .mul(print.r.sub(.5).mul(weave.w).add(1)).mul(seat.y)
+  // Feine Striche und breite Strähnen: Fell hat zwei Größenordnungen.
+  const tuft=texture(print0,vec2(weave.x,weave.y.mul(.23))).r.sub(.5)
+  // Ab 2 trägt der dritte Sitzwert das Blut im Fell: vom Hals (Gelenke 2 bis 4) über die Brust, nach unten verlaufend.
+  const soaked=seat.z.sub(2).max(0),limbless=joint.lessThan(5)
+  const run=limit(joint.sub(.7),0,1).mul(limit(float(4.05).sub(joint).mul(4),0,1)).mul(limit(normalGeometry.y.negate().add(.5),0,1))
+  const stain=limit(run.mul(soaked).mul(1.9).add(tuft.mul(1.5)).add(print.r.sub(.5)).sub(.45).mul(3.4),0,1).mul(limit(soaked.mul(6),0,1)).mul(limbless.select(float(1),float(0)))
+  const dry=blend(tint.rgb,ink.rgb,mask.mul(ink.a))
+    .mul(print.r.sub(.5).mul(weave.w).mul(1.25).add(tuft.mul(weave.w).mul(.75)).add(1)).mul(seat.y)
+  const pelt=blend(dry,vec3(.16,.004,.006),stain)
   mat.colorNode=pelt.mul(rim.mul(.3).add(1)).mul(cloudLight)
   const gold=vec3(1,.62,.27).mul(rim).mul(dot(normalWorld,sun).add(.31).saturate())
   const pulse=sin(clock.mul(1.7).add(positionGeometry.z.mul(3)).add(seat.x)).mul(.2).add(1)
-  mat.emissiveNode=gold.mul(.42).add(pelt.mul(.05)).add(pelt.mul(tint.a).mul(seat.z).mul(pulse))
+  mat.emissiveNode=gold.mul(.42).add(pelt.mul(.05)).add(pelt.mul(tint.a).mul(seat.z.min(1).mul(soaked.oneMinus().max(0))).mul(pulse))
   // Auftauchen und Verschwinden als feines Raster statt als Sprung.
   mat.maskNode=seat.w.greaterThan(interleavedGradientNoise(screenCoordinate.xy).mul(float(.98)))
   return mat

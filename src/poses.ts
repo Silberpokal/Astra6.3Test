@@ -102,10 +102,10 @@ function twice(base:Key,frames:readonly Frame[]):Clip {
 }
 
 // Zweigelenk-Arm: die Hand an einen Punkt im Rumpf (Ursprung Hüfte, −z vorn) führen, Ellbogen nach unten außen.
-const upper=.21,fore=.318
+const upper=.21,fore=.318,span=.223
 const a=new T.Vector3(),b=new T.Vector3(),d=new T.Vector3(),e=new T.Vector3()
 function solve(s:number,x:number,y:number,z:number,high:number) {
-  d.set(x-.223*s,y-.424,z)
+  d.set(x-span*s,y-.424,z)
   const l=clamp(d.length(),.14,upper+fore-.002)
   d.normalize()
   a.set(s*(.55+.5*high),-1+1.5*high,.35)
@@ -128,7 +128,7 @@ const cover:Parts={ax:.9,ay:.35,az:.12,el:1.95,wr:.35}
 const balance=figure({px:.1,py:-.05,tp:.03,B:{ax:.06,az:1.5,el:.12,wr:.1},
   R:{fx:.02,out:.1},L:{fx:.1,fz:.24,fy:.42,toe:-.75,out:.1,knee:.35}})
 
-const clips:Record<Exclude<PoseName,'balance'>,Clip>={
+const clips:Record<Exclude<PoseName,'balance'|'streicheln'|'schlachten'>,Clip>={
   kneel:clip({py:-.315,pz:.02,tp:.1,hp:.3,
     L:{fx:.15,fz:.33,ax:.75,ay:.15,az:.14,el:.5,wr:.4},R:{fx:.12,fz:-.29,fy:-.02,toe:-2.1,out:.05,knee:.08,ax:.2,az:.2,el:.5,wr:.4}},[
     [0,{}],[.5,{tp:.075,hp:.27,py:-.31}],[1,{}]],true),
@@ -204,7 +204,9 @@ const clips:Record<Exclude<PoseName,'balance'>,Clip>={
 /** Treffmomente im Zyklus, damit Pfosten, Funken und Ton dazu passen. */
 export const beats:Partial<Record<PoseName,readonly number[]>>={punch:[.25,.75],kick:[.25,.75],block:[.25,.75],swing:[.54],squat:[.5]}
 
-export function pose(name:PoseName,beat:number,out:Figure) {
+export function pose(name:PoseName,beat:number,out:Figure,high=.6) {
+  if(name==='streicheln') {stroke(out,beat-Math.floor(beat),high);return}
+  if(name==='schlachten') {slaughter(out,clamp(beat,0,1),high);return}
   if(name!=='balance') {clips[name](beat>1 || beat<0?beat-Math.floor(beat):beat,out);return}
   // Nami kippt um den Standfuß, nicht um die Hüfte, und rudert mit den Armen dagegen.
   const k=1-2*clamp(beat,0,1),a=.27*k
@@ -626,7 +628,7 @@ export function strike(out:Figure,S:Strike,k:number,style:number,air:number,load
       for(const f of steps) blade(out,f,s*1,fall*.4,-.35)
     } else for(const f of steps) {
       if(!both && f!==lead) {reach(out,f,f*.3,.34,.12);continue}
-      reach(out,f,f*(.223+wide*.8),.36+f*s*fall*.18,-.14,.2)
+      reach(out,f,f*(span+wide*.8),.36+f*s*fall*.18,-.14,.2)
       blade(out,f,f*1,f*s*fall*.5,f===s?-.25:.25)
     }
   } else if(two) {
@@ -762,25 +764,71 @@ export function recoil(out:Figure,w:number,air:number) {
 
 // ---------- Körper ----------
 
-const hip=.757,seat=.78,thigh=.364,shin=.293,ankle=.1
-export const elbow=-.21
+const hip=.757,apart=.12,seat=.78,thigh=.364,shin=.293,ankle=.1
+const elbow=-upper
 const axisX=new T.Vector3(1,0,0),axisY=new T.Vector3(0,1,0),axisZ=new T.Vector3(0,0,1)
-const q0=new T.Quaternion(),q1=new T.Quaternion(),q2=new T.Quaternion(),pelvis=new T.Quaternion(),yawed=new T.Quaternion()
+const q0=new T.Quaternion(),q1=new T.Quaternion(),pelvis=new T.Quaternion(),yawed=new T.Quaternion()
 const euler=new T.Euler(0,0,0,'YXZ')
 const turned=(out:T.Quaternion,x:number,y:number,z:number)=>out.setFromEuler(euler.set(x,y,z,'YXZ'))
+/** Führt eine Hand zu einem Punkt im Raum der Figur (Füße bei 0, vorn positiv), egal wie der Rumpf gerade steht. */
+const seated=new T.Vector3(),stoop=new T.Quaternion(),reachFor=new T.Vector3()
+function touch(out:Figure,s:number,x:number,y:number,ahead:number) {
+  seated.set(out[C.px],seat+out[C.py],-out[C.pz])
+  turned(stoop,-out[C.pp],out[C.pw],out[C.pr]).multiply(turned(q0,-out[C.tp],out[C.tw],out[C.tr])).invert()
+  reachFor.set(x,y,-ahead).sub(seated).applyQuaternion(stoop)
+  reach(out,s,reachFor.x,reachFor.y,reachFor.z)
+}
+/** Auf ein Knie, der Rumpf neigt sich zur Griffhöhe. `down` 0 = stehend. */
+function crouch(out:Figure,down:number,high:number) {
+  clips.kneel(0,layer)
+  out.set(rest)
+  out[C.tp]=.1+.3*smooth(1.25-high,0,.8);out[C.py]=-.05;out[C.hp]=.14
+  out[left+P.fz]=.12;out[right+P.fz]=-.12
+  layer[C.tp]=.2+.55*smooth(.75-high,0,.6);layer[C.pz]=.08;layer[C.py]=-.34;layer[C.hp]=.12
+  blend(out,layer,down)
+}
+const layer=figure()
+/** Ein Zyklus ist ein Strich: links nach rechts, abheben, zurück. */
+function stroke(out:Figure,beat:number,high:number) {
+  const low=smooth(.85-high,0,.15),along=smooth(beat,.02,.68)*(1-smooth(beat,.72,.98)),lift=Math.sin(Math.PI*clamp((beat-.68)/.32,0,1))
+  crouch(out,low,high)
+  const x=mix(-.17,.18,along)
+  out[C.tw]=.1-.2*along;out[C.hw]=.14-.3*along;out[C.tr]=.04*Math.sin(beat*tau)
+  touch(out,1,x,high+.02+.09*lift+.02*Math.sin(Math.PI*along),.52)
+  blade(out,1,-1,.1,0)
+  if(low>.5) touch(out,-1,-.13,.45,.26)
+  else touch(out,-1,-.2,high-.04,.48)
+}
+/** Ruhig und ernst: herantreten, halten, ein Schnitt, begleiten, aufstehen. */
+function slaughter(out:Figure,k:number,high:number) {
+  const near=smooth(k,0,.12),cut=smooth(k,.32,.4),sinking=smooth(k,.4,.72),free=smooth(k,.72,.86),rise=smooth(k,.86,1)
+  const strain=smooth(k,.1,.16)*(1-smooth(k,.32,.44)),pull=Math.sin(k*140)*.012*strain+Math.sin(k*83)*.014*strain
+  const level=mix(high,.2,sinking)
+  crouch(out,Math.max(smooth(.85-high,0,.2)*near,sinking)*(1-rise),level)
+  out[C.pz]+=.06*near*(1-rise)-.03*strain;out[C.px]+=pull
+  out[C.tw]=mix(.12*near,-.34,cut)*(1-sinking);out[C.hw]=-out[C.tw]*.7
+  out[C.hp]+=.3*free*(1-rise)
+  blendArms.set(out)
+  touch(out,-1,-.1+pull,level+.05-.02*strain,mix(.5,.42,smooth(k,.12,.3)))
+  touch(out,1,mix(mix(.16,-.24,smooth(k,.14,.3)),.18,cut),level-.05+.03*cut,mix(.4,.5,smooth(k,.14,.3)))
+  blade(out,1,-.75,.1,-.65)
+  // Der rechte Arm sinkt nach dem Schnitt, der linke löst sich erst am Ende.
+  blend(out,blendArms,1-near,right,right+P.fx);blend(out,blendArms,1-near,left,left+P.fx)
+  blend(out,blendArms,sinking,right,right+P.fx);blend(out,blendArms,free,left,left+P.fx)
+}
+const blendArms=figure()
+
 export type Ground={/** Höhe unter dem Fuß relativ zu Namis Standhöhe. */lift:number,/** Neigung in Blickrichtung. */pitch:number}
 
 /** Überträgt eine Figur auf die Gelenke. `forearm` hängt am Rumpf; seine Koordinaten gleichen dem gestreckten Arm. */
 export function puppet(joint:(name:string)=>T.Object3D) {
-  const nami=joint('Nami'),coat=joint('Coat'),head=joint('Head')
+  const nami=joint('Nami'),hips=joint('Hips'),coat=joint('Coat'),head=joint('Head')
   const centre=new T.Vector3(0,seat+.02,0),seatAt=new T.Vector3(),hipAt=new T.Vector3(),foot=new T.Vector3(),line=new T.Vector3()
   const down=new T.Vector3(),tip=new T.Vector3(),inner=new T.Vector3()
   const parts=steps.map(s=>{
-    const sleeve=joint(`Sleeve${s}`),forearm=new T.Object3D()
-    coat.add(forearm)
-    return {s,l:side(s),sleeve,forearm,leg:joint(`Leg${s}`),knee:joint(`Knee${s}`),
-      /** Für Stoff und Stiefel im Vertexshader. */
-      flex:{angle:0,twist:0,ankle:0,thigh:0,spread:0}}
+    const sleeve=joint(`Sleeve${s}`),forearm=joint(`Fore${s}`)
+    return {s,l:side(s),sleeve,forearm,foot:joint(`Foot${s}`),leg:joint(`Leg${s}`),knee:joint(`Knee${s}`),
+      }
   })
   function apply(f:Figure,grounds:readonly [Ground,Ground],planted:number) {
     turned(nami.quaternion,-f[C.spin],f[C.turn],f[C.lean])
@@ -788,17 +836,17 @@ export function puppet(joint:(name:string)=>T.Object3D) {
     nami.position.x+=f[C.ox];nami.position.y+=f[C.oy];nami.position.z-=f[C.oz]
     turned(pelvis,-f[C.pp],f[C.pw],f[C.pr])
     // Steht ein Fuß tiefer, sinkt das Becken mit, damit beide Beine reichen.
-    const sink=planted*Math.max(-.3,Math.min(0,grounds[0].lift,grounds[1].lift))
+    const sink=planted*Math.max(-.36,Math.min(0,grounds[0].lift,grounds[1].lift))
     seatAt.set(f[C.px],seat+f[C.py]+sink,-f[C.pz])
     coat.position.copy(seatAt)
+    hips.position.copy(seatAt)
+    hips.quaternion.copy(pelvis)
     coat.quaternion.copy(pelvis).multiply(turned(q0,-f[C.tp],f[C.tw],f[C.tr]))
     turned(head.quaternion,-f[C.hp],f[C.hw],f[C.hr])
-    q2.copy(coat.quaternion).invert()
     for(let i=0;i<2;i++) {
-      const {s,l,sleeve,forearm,leg,knee,flex}=parts[i]
+      const {s,l,sleeve,forearm,leg,knee,foot:sole}=parts[i]
       turned(sleeve.quaternion,f[l+P.ax],s*f[l+P.ay],s*f[l+P.az])
       const bend=f[l+P.el],twist=s*f[l+P.wr]
-      flex.angle=bend;flex.twist=twist
       q1.setFromAxisAngle(tip.set(Math.cos(twist),0,-Math.sin(twist)),bend)
       forearm.position.set(0,elbow,0).applyQuaternion(q1).negate()
       forearm.position.y+=elbow
@@ -806,7 +854,7 @@ export function puppet(joint:(name:string)=>T.Object3D) {
       forearm.quaternion.multiplyQuaternions(sleeve.quaternion,q1)
 
       const ground=grounds[i],toe=f[l+P.toe]+ground.pitch*planted
-      hipAt.set(s*.12,hip-seat,0).applyQuaternion(pelvis).add(seatAt)
+      hipAt.set(s*apart,hip-seat,0).applyQuaternion(pelvis).add(seatAt)
       foot.set(s*f[l+P.fx],f[l+P.fy]+ankle+ground.lift*planted,-f[l+P.fz])
       // Spitze und Ferse nicht in den Boden drücken.
       const low=ankle*Math.cos(toe)+Math.max(-.19*Math.sin(toe),.07*Math.sin(toe))+ground.lift*planted
@@ -828,11 +876,7 @@ export function puppet(joint:(name:string)=>T.Object3D) {
       if(inner.lengthSq()<.04) inner.set(0,1,0).applyQuaternion(q0).setY(0).multiplyScalar(-Math.sign(tip.y||1))
       inner.normalize()
       const tilt=Math.atan2(tip.dot(inner),-tip.y)
-      flex.ankle=clamp(toe-tilt,-1.25,.8)
-      // Wie weit hebt der Schenkel den Rock?
-      tip.set(0,-1,0).applyQuaternion(leg.quaternion).applyQuaternion(q2)
-      flex.thigh=Math.atan2(-tip.z,Math.max(.02,-tip.y))
-      flex.spread=Math.atan2(s*tip.x,Math.max(.02,Math.hypot(tip.y,tip.z)))
+      sole.rotation.x=clamp(toe-tilt,-1.25,.8)
     }
   }
   return {apply,parts,nami,coat,head}

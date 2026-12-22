@@ -282,6 +282,7 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero,world
   }
   function quiet() {
     for(const f of company.values()) f.speaking=false
+    hero.speaking=false
   }
   /** Ein Satz. Wartet auf E, Klick oder Tippen, mit `auto` auf die Lesezeit. */
   function* say(who:Who,text:string,o:Say={}):Flow {
@@ -302,6 +303,7 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero,world
     talk.classList.remove('full')
     const letters=line.textContent!.length,voice=speakers[who]?.pitch??160
     if(f) f.speaking=true
+    if(who==='nami') hero.speaking=true
     advance=false
     let shown=0,t=0,tick=0
     while(!skipping) {
@@ -316,11 +318,13 @@ export function cinema(scene:T.Scene,_camera:T.PerspectiveCamera,hero:Hero,world
       if(before<letters && shown>=letters) {
         talk.classList.add('full')
         if(f) f.speaking=false
+        hero.speaking=false
       }
       if(shown>=letters && (advance || (o.auto && t>1.1+letters*.046))) break
     }
     advance=false
     if(f) f.speaking=false
+    hero.speaking=false
   }
   /** Antwortwahl. Gibt die Nummer zurück; übersprungen gilt die erste. */
   function* ask(options:string[]):Flow<number> {

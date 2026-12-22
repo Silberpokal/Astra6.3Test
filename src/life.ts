@@ -4,64 +4,7 @@ import { floor } from './terrain'
 import { gust, traveler } from './weather'
 import type { Canopy } from './garden'
 import { village } from './village'
-import { hamlets, inHamlet } from './hamlets'
-import { biome, kin, sanctuary } from './biomes'
-
-function wildlife(scene:T.Scene){
-  const hare=new Shapes(),fox=new Shapes()
-  for(const animal of [hare,fox]){
-    const red=animal===fox,c=red?0xd65928:0xfff3d6
-    animal.lump(0,.24,0,.19,.21,red?.41:.27,c)
-    animal.lump(0,.38,.24,.19,.18,.19,c)
-    animal.lump(0,.32,.36,.126,.085,.12,0xfff7dd)
-    animal.lump(0,.35,.456,.04,.035,.031,0x281932)
-    for(const s of [-1,1]){
-      animal.lump(s*.095,.42,.364,.026,.031,.026,0x241521)
-      animal.rod([s*.08,.47,.24],[s*.137,red?.66:.81,.16],.071,red?0:.037,c,5)
-      animal.lump(s*.117,.11,-.13,.086,.146,.152,c)
-      animal.lump(s*.097,.09,.16,.068,.123,.081,0xfff3de)
-    }
-    if(red){
-      animal.rod([0,.21,-.24],[0,.32,-.67],.064,.149,c)
-      animal.rod([0,.32,-.67],[0,.46,-.86],.149,.013,0xfff3de)
-    }else animal.lump(0,.28,-.23,.104,.104,.104,0xffffff)
-  }
-  const obj=new T.Object3D()
-  const packs=[hare,fox].map(model=>{
-    const mesh=new T.InstancedMesh(model.geometry(),matte,12)
-    mesh.frustumCulled=false
-    mesh.castShadow=true
-    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
-    scene.add(mesh)
-    return mesh
-  })
-  return (t:number)=>{
-    const p=traveler.value
-    for(const mesh of packs) mesh.count=0
-    const cx=Math.round(p.x/64),cz=Math.round(p.z/64)
-    const town=hamlets.find(site=>(site.x-p.x)**2+(site.z-p.z)**2<105**2)
-    for(let i=0;i<12;i++){
-      const local=i<3
-      const x=local?town?town.x+[-4,4,-.6][i]:[-5,7,11][i]:(cx+(i%3)-1)*64+18
-      const z=local?town?town.z+[5.2,2.1,7.8][i]:[32,46,33][i]:(cz+Math.floor(i/3)-2)*64-9
-      if(Math.hypot(x-p.x,z-p.z)>92 || sanctuary(x,z,43)>=0 ||
-        (!local && (Math.max(Math.abs(x),Math.abs(z))<192 || inHamlet(x,z)))) continue
-      const red=i===1 || (x+z)%3===0,mesh=packs[red?1:0]
-      const a=(t*.68+x*.73+z),r=local?1.23:4
-      const u=x+Math.sin(a)*r,v=z+Math.cos(a)*r*.58
-      const hop=Math.max(0,Math.sin(t*8+x))*(red?.083:.29)
-      obj.position.set(u,floor(u,v)+hop,v)
-      obj.rotation.set(-hop*.65,Math.atan2(Math.cos(a),-.58*Math.sin(a)),0)
-      obj.scale.setScalar(red?1.26:.9)
-      obj.updateMatrix()
-      mesh.setMatrixAt(mesh.count++,obj.matrix)
-    }
-    for(const mesh of packs){
-      mesh.visible=mesh.count>0
-      if(mesh.visible) mesh.instanceMatrix.needsUpdate=true
-    }
-  }
-}
+import { biome, kin } from './biomes'
 
 function flock(scene:T.Scene) {
   const rng=random(410),body=new Shapes(),wingRoot=new Shapes(),feathers=new Shapes()
@@ -335,13 +278,12 @@ function leafWake(scene:T.Scene,camera:T.Camera,canopies:Canopy[]) {
 }
 
 export function life(scene:T.Scene,camera:T.Camera,canopies:Canopy[]) {
-  const people=village(scene),animals=wildlife(scene)
+  const people=village(scene)
   const birds=flock(scene),bugs=butterflies(scene),drift=petals(scene)
   const leaves=leafWake(scene,camera,canopies)
   const activity={birds:0,butterflies:0,leaves:0}
   return {activity,update(dt:number,t:number) {
     people(t)
-    animals(t)
     activity.birds=birds(dt,t)
     activity.butterflies=bugs(dt,t)
     activity.leaves=leaves(dt,t)

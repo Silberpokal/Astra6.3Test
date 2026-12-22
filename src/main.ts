@@ -21,6 +21,7 @@ import { landmarks } from './landmarks'
 import { bosses } from './bosses'
 import { dojo } from './dojo'
 import { storyline } from './story'
+import { clawd } from './clawd'
 
 const loading=document.querySelector<HTMLElement>('#loading')!
 async function start() {
@@ -64,14 +65,15 @@ async function start() {
   const guardians=bosses(scene,world,battle,hero)
   const training=dojo(scene,world,battle,hero,story)
   const plot=storyline(scene,camera,hero,story,battle,enemies,world)
-  const adventure=game(scene,camera,hero,story,battle,notify)
+  const clawds=clawd(scene,world,camera,hero,battle,()=>plot.cinema,notify)
+  const adventure=game(scene,camera,hero,story,battle,notify,clawds)
   const post=effects(renderer,scene,camera,light.key)
   const graphics=quality(renderer,camera,light,post,vegetation.density)
   if(practice) {
     // Übungsmodus zum Ausprobieren: G ruft vor Nami die nächste Kreatur, der Reihe nach alle Arten.
     let next=0
     addEventListener('keydown',e=>{
-      if(e.code!=='KeyG' || e.repeat || stage.mode!=='free') return
+      if(e.code!=='KeyG' || e.repeat || stage.mode!=='free' || clawds.meet.busy) return
       const kind=enemies.kinds[next++%enemies.kinds.length],{yaw}=hero.input.view,p=hero.position
       enemies.spawn(kind.id,p.x+Math.sin(yaw)*7,p.z-Math.cos(yaw)*7,kind.id==='fetzen'?4:1)
       notify(kind.name)
@@ -80,7 +82,7 @@ async function start() {
   }
   if(params.has('debug')) {
     await graphics.debug()
-    Object.assign(window,{kazehana:{stage,emit,shaders,scene,stream,enemies,guardians,training,plot,hero,story,battle,activity:animals.activity,graphics:graphics.state,gpu:post.gpu}})
+    Object.assign(window,{kazehana:{stage,emit,shaders,scene,stream,enemies,guardians,training,plot,clawds,hero,story,battle,activity:animals.activity,graphics:graphics.state,gpu:post.gpu}})
   }
   let last=performance.now(),calm=0
   const opened=last
@@ -115,6 +117,7 @@ async function start() {
     guard('Gelände',()=>stream.update(hero.position,dt))
     guard('Pflanzen',()=>vegetation.update(hero.position))
     guard('Nami',()=>hero.animate(dt,t))
+    guard('Clawds',()=>clawds.update(dt,t))
     guard('Leben',()=>animals.update(dt,t))
     if(until && t>until){output.textContent='';until=0}
     guard('Klang',()=>bells.update(t))

@@ -42,6 +42,8 @@ export interface Kind {
   readonly radius:number
   readonly ways:Ways
   readonly shadow?:boolean
+  /** Gehört zu Menschen: `yard` lebt auf der Weide am Dorf, `home` mitten darin. */
+  readonly tame?:'yard'|'home'
   sculpt(q:number):Clay
   pose(k:Skeleton,a:Beast,t:number):void
 }
@@ -51,6 +53,12 @@ export class Beast {
   x=0;y=0;z=0;yaw=0;vx=0;vz=0;vy=0;spin=0;speed=0
   scale=1;tone=1;glow=1;seed=0;presence=0
   graze=0;lie=0;sit=0;sleep=0;alert=0;fear=0;play=0;show=0
+  /** Wohlbehagen beim Streicheln. */
+  joy=0
+  /** Am Kopf gehalten, Gegenwehr, eingeknickte Vorderbeine, Sturz auf die Seite, Erschlaffen, Treten, Blut im Fell: je 0..1. */
+  grip=0;fight=0;fold=0;fall=0;limp=0;kick=0;wound=0
+  /** Auf welcher Seite die Figur steht: 1 links, -1 rechts. */
+  side=1
   /** Blickrichtung relativ zum Körper. */
   lookYaw=0;lookPitch=0
   /** 0 am Boden … 1 in der Luft; Flügelschlag: Phase und Kraft. */
@@ -65,7 +73,8 @@ export class Beast {
   settle(x:number,z:number,yaw:number) {
     this.x=x;this.z=z;this.yaw=yaw
     this.vx=this.vz=this.vy=this.spin=this.speed=0
-    this.graze=this.lie=this.sit=this.sleep=this.alert=this.fear=this.play=this.show=0
+    this.graze=this.lie=this.sit=this.sleep=this.alert=this.fear=this.play=this.show=this.joy=0
+    this.grip=this.fight=this.fold=this.fall=this.limp=this.kick=this.wound=0
     this.lookYaw=this.lookPitch=this.air=this.effort=this.bank=this.climb=this.hop=0
     this.presence=0
     this.tail.fill(0)
@@ -74,7 +83,7 @@ export class Beast {
   }
   /** Schwanz und Nacken laufen der Drehung nach, jedes Glied etwas später. */
   trail(dt:number,t:number) {
-    const sway=Math.sin(t*(1.1+this.seed*.5)+this.seed*40)*(.16+.3*this.play)
+    const sway=Math.sin(t*(1.1+this.seed*.5)+this.seed*40)*(.16+.3*this.play+.3*this.joy)*(1-this.limp)
     let lead=clamp(-this.spin*.28,-.6,.6)+sway*(1-.7*this.alert)
     for(let i=0;i<4;i++){
       this.tail[i]=damp(this.tail[i],lead,9-i*1.6,dt)

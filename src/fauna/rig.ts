@@ -74,11 +74,11 @@ export class Skeleton {
    * Dreigliedriges Bein: Oberschenkel `u`, Unterschenkel `u+1`, Fuß `u+2`. Der Fuß steht auf (x,y,z),
    * `pitch` kippt ihn um den Auflagepunkt, `pole` ist die Beugerichtung des Knies in Ruhestellung.
    */
-  limb(leg:Leg,x:number,y:number,z:number,pitch:number,twist=0) {
+  limb(leg:Leg,x:number,y:number,z:number,pitch:number,twist=0,roll=0) {
     const {rest:r,world:w}=this,u=leg.joint,k=u*3,s=this.scale
     // Fuß: eigene Ausrichtung, unabhängig vom Körper.
     const f=(u+2)*12
-    euler(w,f,pitch,this.yaw+twist,0,s,s,s)
+    euler(w,f,pitch,this.yaw+twist,roll,s,s,s)
     const ax=r[k+6]-leg.sole[0],ay=r[k+7]-leg.sole[1],az=r[k+8]-leg.sole[2]
     const tx=w[f+9]=x+w[f]*ax+w[f+1]*ay+w[f+2]*az
     const ty=w[f+10]=y+w[f+3]*ax+w[f+4]*ay+w[f+5]*az
@@ -195,6 +195,12 @@ export class Feet {
   readonly fx:Float32Array;readonly fy:Float32Array;readonly fz:Float32Array
   /** 0 = steht, sonst Fortschritt im Schwung. */
   readonly swing:Float32Array
+  /** Richtung, in die der Fuß beim Aufsetzen zeigte. Er dreht sich am Boden nicht mit. */
+  readonly heading:Float32Array
+  /** Last auf Vorder- und Hinterbeinen: 0 in der Luft, am größten in der Mitte der Standphase, um ihren Mittelwert verschoben. */
+  readonly load=[0,0]
+  /** Zähler gesetzter Füße; der Klang hört darauf. */
+  steps=0
   private readonly span:Float32Array
   private readonly last:Float32Array
   constructor(readonly legs:readonly Leg[],
@@ -204,6 +210,7 @@ export class Feet {
     this.x=new Float32Array(n);this.y=new Float32Array(n);this.z=new Float32Array(n)
     this.fx=new Float32Array(n);this.fy=new Float32Array(n);this.fz=new Float32Array(n)
     this.swing=new Float32Array(n);this.span=new Float32Array(n);this.last=new Float32Array(n)
+    this.heading=new Float32Array(n)
   }
   /** Alle Füße ohne Schritt an ihren Platz stellen. */
   plant(x:number,z:number,yaw:number,scale:number) {
@@ -214,6 +221,7 @@ export class Feet {
       this.z[i]=this.fz[i]=z-a*s+b*c
       this.y[i]=this.fy[i]=this.ground(this.x[i],this.z[i])
       this.swing[i]=0
+      this.heading[i]=yaw
     }
     this.settle(1,scale)
   }
@@ -259,6 +267,7 @@ export class Feet {
         goal[0]=x+vx*ahead+a*w+b*u
         goal[1]=z+vz*ahead-a*u+b*w
       }
+      if(this.swing[i] || lie+sit>.02) this.heading[i]+=Math.atan2(Math.sin(yaw-this.heading[i]),Math.cos(yaw-this.heading[i]))*(1-Math.exp(-dt*14))
       if(lie+sit>.02){
         home(0)
         const k=1-Math.exp(-dt*5)
@@ -288,9 +297,18 @@ export class Feet {
         if(this.swing[i]>=1){
           this.swing[i]=0
           this.y[i]=this.ground(goal[0],goal[1])
+          this.steps++
         }
       }
     }
+    // Der Rumpf bekommt seine Bewegung von den Füßen, nicht aus einer eigenen Uhr: So passt er in jeder Gangart.
+    let front=0,hind=0,nf=0,nh=0
+    for(const [i,l] of this.legs.entries()) {
+      const u=this.last[i]/this.duty,force=u<1?Math.sin(Math.PI*u):0
+      if(l.front) {front+=force;nf++} else {hind+=force;nh++}
+    }
+    const mean=this.duty*.6366,soft=1-Math.exp(-dt*26)
+    this.load[0]=mix(this.load[0],nf?front-nf*mean:0,soft);this.load[1]=mix(this.load[1],nh?hind-nh*mean:0,soft)
     this.settle(1-Math.exp(-dt*9),scale)
   }
   private aim(i:number,home:(ahead:number)=>void,moving:boolean,left:number) {

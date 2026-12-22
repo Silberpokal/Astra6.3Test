@@ -84,6 +84,8 @@ export const mooshirsch:Kind={
       over(0x4a2415,d=>fade(d.ny,.55,.9)*fade(d.z,.86,1.0)*.8),
       over(0xf9e7c8,d=>fade(.05-Math.hypot(Math.abs(d.x)-.085,d.y-1.858,d.z-.865),0,.022)*.8)),0x6b3714,0x231516)
     ears(c,pelt,0xf3cfae)
+    c.fluff(trunk,{count:90,length:[.06,.12],width:.017,flow:[0,-1,-.15],lift:.26,seed:19,where:(_x,y,z,_n,nz)=>fade(z,.36,.5)*fade(nz,-.2,.35)*fade(y,1.42,1.25)})
+    c.fluff(trunk,{count:40,length:[.05,.09],width:.014,flow:[0,-.8,-.4],lift:.3,seed:23,where:(_x,_y,z,_n,nz)=>fade(z,-.52,-.64)*fade(nz,0,-.5)})
     // Moospolster auf Widerrist und Rücken, mit kleinen Halmen.
     const tuft:Brush=d=>{d.tint.setHex(0x4c7d24).lerp(d.ink.setHex(0xb7dc5a),d.s);d.ink.copy(d.tint);d.grain=.2}
     const count=c.fine?70:22

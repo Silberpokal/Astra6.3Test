@@ -2,8 +2,9 @@ import * as T from 'three/webgpu'
 import R from '@dimforge/rapier3d-compat'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
-import { cameraPosition, cos, cross, dot, Fn, mix as blendNode, normalLocal, normalWorld, positionGeometry, positionWorld, sin, smoothstep, uniform, uv, vec2, vec3, vertexColor } from 'three/tsl'
+import { uniform, uv } from 'three/tsl'
 import { clamp, mix, smooth } from './geometry'
+import { cloth } from './cloth'
 import type { Combat } from './combat'
 import type { Save } from './campaign'
 import { gesture } from './choreography'
@@ -11,121 +12,19 @@ import { equipment } from './armory'
 import { sound } from './chimes'
 import { dragon as dragonBody } from './momo'
 import { emit, playable, type PoseName, type Shot, skill, stage } from './contracts'
+import { costume, expression } from './nami'
 import { windTrails } from './resonance'
 import { controls } from './controls'
 import { airborne, arms, blend, C, cadence, cast, figure, gait, guard, idle, legs, P, pose, puppet, recoil, rest, ride, side, squash, stance, strike, tumble, wield } from './poses'
 import { floor, ground } from './terrain'
-import { clock, gust, sample, sun, traveler } from './weather'
+import { gust, traveler } from './weather'
 
 const damp=T.MathUtils.damp
 const up=T.Object3D.DEFAULT_UP
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a))
 const approach=(from:number,to:number,by:number)=>from<to?Math.min(to,from+by):Math.max(to,from-by)
 
-function costumes() {
-  const speed=uniform(0),flare=uniform(0),gale=uniform(0)
-  const p=positionGeometry
-  const cloth=sample(vec2(p.x.add(p.z),p.y).mul(3.6))
-  const view=cameraPosition.sub(positionWorld).normalize()
-  const rim=dot(view,normalWorld).abs().oneMinus().pow(3)
-  const gold=vec3(1,.59,.21).mul(rim).mul(dot(normalWorld,sun).add(.31).saturate())
-  function fabric(gloss:number) {
-    const m=new T.MeshPhongNodeMaterial({side:T.DoubleSide,vertexColors:true,shininess:32})
-    m.colorNode=vec3(cloth.g.mul(.24).add(.89))
-    m.specularNode=vec3(gloss)
-    m.emissiveNode=gold.mul(.83).add(vertexColor().rgb.mul(.058))
-    return m
-  }
-  const coat=fabric(.035),silk=fabric(.12),cape=fabric(.06)
-  const flicker=clock.mul(6.9).sub(p.z.mul(8))
-  const ribbon=p.z.mul(speed.mul(.5).add(.66))
-  silk.positionNode=p.add(vec3(sin(flicker.mul(.71)).mul(.15),sin(flicker).mul(.083),0).mul(ribbon))
-  // Der Umhang schlägt vom Saum her, im Fahrtwind schneller und flacher.
-  const drop=p.y.negate().max(0),rush=clock.mul(gale.mul(9).add(3.4)).sub(drop.mul(gale.mul(5).add(5)))
-  cape.positionNode=p.add(vec3(sin(rush.mul(.6)).mul(.05),0,sin(rush.add(p.x.mul(5))).mul(gale.mul(.1).add(.035))).mul(drop.mul(drop).mul(2.2)))
-
-  // Ellbogen, Knöchel und Rock biegt der Vertexshader; die Werte stehen je Teil in userData.flex.
-  const state=uniform(new T.Vector4()).onObjectUpdate(({object})=>(object?.userData.flex as T.Vector4|undefined) ?? undefined)
-  const spin=(v:T.Node<'vec3'>,axis:T.Node<'vec3'>,angle:T.Node<'float'>)=>{
-    const c=cos(angle)
-    return v.mul(c).add(cross(axis,v).mul(sin(angle))).add(axis.mul(dot(axis,v).mul(c.oneMinus())))
-  }
-  const hinge=(m:T.MeshPhongNodeMaterial,y:number,from:number,to:number,axis:T.Node<'vec3'>,angle:T.Node<'float'>)=>{
-    m.positionNode=Fn(()=>{
-      const turn=angle.mul(smoothstep(from,to,p.y.negate())).toVar()
-      const pivot=vec3(0,y,0)
-      normalLocal.assign(spin(normalLocal,axis,turn))
-      return spin(p.sub(pivot),axis,turn).add(pivot)
-    })()
-    return m
-  }
-  const sleeve=hinge(fabric(.035),-.21,.13,.29,vec3(cos(state.y),0,sin(state.y).negate()),state.x)
-  const boot=hinge(fabric(.06),-.293,.22,.3,vec3(1,0,0),state.x)
-  // Der Rock liegt auf den Schenkeln auf, statt sie durchzulassen.
-  const skirt=fabric(.035)
-  skirt.positionNode=Fn(()=>{
-    const low=smoothstep(.0,.17,p.y.negate())
-    const half=smoothstep(-.13,.13,p.x),lift=blendNode(state.x,state.y,half),open=blendNode(state.z,state.w,half)
-    const face=p.z.negate().div(.2).clamp(-1,1)
-    const turn=lift.max(0).mul(face.max(0)).add(lift.min(0).mul(face.negate().max(0))).mul(low).mul(.94).toVar()
-    normalLocal.assign(spin(normalLocal,vec3(1,0,0),turn))
-    const q=spin(p,vec3(1,0,0),turn)
-    const wide=open.max(0).mul(.42).add(flare.mul(.38)).mul(low)
-    const wave=sin(clock.mul(17).add(p.x.mul(21)).add(p.z.mul(17))).mul(flare).mul(low).mul(.02)
-    return q.add(vec3(p.x.mul(wide),flare.mul(low).mul(.13).add(wave),p.z.mul(wide).mul(.6)))
-  })()
-  return {coat,silk,cape,sleeve,boot,skirt,speed,flare,gale}
-}
-
-/** Lange Dreiecke quer teilen, damit sich Stoff biegen kann. Gemeinsame Kanten teilen sich gleich, also ohne Risse. */
-function refine(source:T.BufferGeometry,limit:number,top:number) {
-  const pos=source.getAttribute('position'),tint=source.getAttribute('color'),index=source.getIndex()!
-  const points:number[]=[],colors:number[]=[]
-  for(let i=0;i<pos.count;i++) {
-    points.push(pos.getX(i),pos.getY(i),pos.getZ(i))
-    colors.push(tint.getX(i),tint.getY(i),tint.getZ(i),1)
-  }
-  let faces=Array.from(index.array)
-  for(let pass=0;pass<4;pass++) {
-    const halves=new Map<string,number>(),next:number[]=[]
-    const half=(i:number,j:number)=>{
-      const y=points[i*3+1],v=points[j*3+1]
-      if(Math.abs(y-v)<limit || Math.min(y,v)>top) return -1
-      const key=i<j?`${i}:${j}`:`${j}:${i}`
-      let k=halves.get(key)
-      if(k===undefined) {
-        k=points.length/3
-        for(let n=0;n<3;n++) points.push((points[i*3+n]+points[j*3+n])/2)
-        for(let n=0;n<4;n++) colors.push((colors[i*4+n]+colors[j*4+n])/2)
-        halves.set(key,k)
-      }
-      return k
-    }
-    for(let f=0;f<faces.length;f+=3) {
-      const v=[faces[f],faces[f+1],faces[f+2]],m=[half(v[0],v[1]),half(v[1],v[2]),half(v[2],v[0])]
-      const ring:number[]=[]
-      for(let i=0;i<3;i++) {ring.push(v[i]);if(m[i]>=0) ring.push(m[i])}
-      if(ring.length===6) next.push(ring[0],ring[1],ring[5],ring[1],ring[2],ring[3],ring[5],ring[3],ring[4],ring[1],ring[3],ring[5])
-      else if(ring.length===4) {
-        // Vom neuen Punkt aus teilen, sonst bliebe die lange Seite stehen.
-        const k=m.findIndex(n=>n>=0),a=v[k],b=v[(k+1)%3],c=v[(k+2)%3]
-        next.push(a,m[k],c,m[k],b,c)
-      } else if(ring.length===5) {
-        const k=m.findIndex(n=>n<0),a=v[k],b=v[(k+1)%3],c=v[(k+2)%3],bc=m[(k+1)%3],ca=m[(k+2)%3]
-        next.push(a,b,bc,a,bc,ca,ca,bc,c)
-      } else next.push(...v)
-    }
-    if(!halves.size) break
-    faces=next
-  }
-  const out=new T.BufferGeometry()
-  out.setAttribute('position',new T.Float32BufferAttribute(points,3))
-  out.setAttribute('color',new T.Float32BufferAttribute(colors,4))
-  out.setIndex(faces)
-  out.computeVertexNormals()
-  return out
-}
-
+/** Lidschlag für Momo. */
 function blink(t:number) {
   const phase=t%4.7
   return 1-.93*(1-smooth(Math.abs(phase-3.64),.015,.105))
@@ -137,19 +36,12 @@ const moods=['joy','fear','weak','roar','sad'] as const
 export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCamera,canvas:HTMLCanvasElement,battle:Combat,save:Save) {
   const {scene:rig}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('./companions.glb')
   const joints=new Map<string,T.Object3D>()
-  const materials=costumes()
+  const material=costume()
   rig.traverse(o=>{
     joints.set(o.name,o)
-    if(o instanceof T.Mesh) {
-      if(/^(Sleeve|Knee|Coat)/.test(o.name)) o.geometry=refine(o.geometry,o.name==='Coat'?.075:.05,o.name==='Coat'?.02:9)
-      else o.geometry.computeVertexNormals()
-      if(o.name.startsWith('Silk')) o.material=materials.silk
-      else if(o.name==='Cape') o.material=materials.cape
-      else if(o.name.startsWith('Sleeve')) o.material=materials.sleeve
-      else if(o.name.startsWith('Knee')) o.material=materials.boot
-      else if(o.name==='Coat') o.material=materials.skirt
-      else o.material=materials.coat
-      o.userData.flex=new T.Vector4()
+    if(o instanceof T.SkinnedMesh) {
+      o.material=material
+      o.frustumCulled=false
       o.castShadow=o.receiveShadow=true
     }
   })
@@ -160,14 +52,16 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   }
   const body3d=puppet(joint)
   const {coat}=body3d
-  const momo=joint('Momo'),eyes=joint('Eyes'),hat=joint('Hat'),mantle=joint('Cape'),pony=[0,1,2,3].map(i=>joint(`Pony${i}`))
+  const momo=joint('Momo'),hat=joint('Hat')
+  const drape=cloth(rig,joint),express=expression(joint)
   const drake=dragonBody(momo)
   const limbs=body3d.parts.map(part=>{
     const {s,forearm}=part,palm=new T.Object3D()
+    palm.name=`Griff${s}`
     palm.position.y=-.528
     forearm.add(palm)
     // Die Lichtspur rechnet mit dem gestreckten Arm; der Unterarm hat dieselben Koordinaten.
-    return {...part,palm,seal:equipment(forearm,coat,s),silk:joint(`Silk${s}`)}
+    return {...part,palm,seal:equipment(forearm,coat,s)}
   })
   const trails=windTrails(scene,battle,save,rig,drake.mouth,limbs.map((l,i)=>({s:l.s,sleeve:l.forearm,wing:drake.wingtips[i]})))
   const fight=battle.state,{intent,motion}=battle
@@ -184,19 +78,57 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   // `at` rechnet in festen Schritten, `p` ist der geglättete Ort für Bild, Kamera und alle anderen.
   const p=rig.position,at=new T.Vector3(),before=new T.Vector3(),shown=new T.Vector3()
   const v=new T.Vector3(),velocity=new T.Vector3(),wish=new T.Vector3(),wanted=new T.Vector3(),tmp=new T.Vector3(),tmp2=new T.Vector3()
+  // Die Kapsel schwebt kniehoch und hält nur Wände und Decken ab. Den Boden findet `soil` mit eigenen Strahlen,
+  // deshalb bleibt sie an keiner Dreieckskante, Dachtraufe oder Stufe hängen.
   const body=world.createRigidBody(R.RigidBodyDesc.kinematicPositionBased())
-  const capsule=world.createCollider(R.ColliderDesc.capsule(.55,.32).setTranslation(0,.87,0),body)
+  const capsule=world.createCollider(R.ColliderDesc.capsule(.325,.32).setTranslation(0,1.095,0),body)
   const controller=world.createCharacterController(.025)
-  controller.enableAutostep(.4,.24,false)
-  controller.enableSnapToGround(.42)
-  controller.setMaxSlopeClimbAngle(1.03)
-  controller.setMinSlopeSlideAngle(1.06)
+  controller.disableAutostep()
+  controller.disableSnapToGround()
   const solid=R.QueryFilterFlags.EXCLUDE_KINEMATIC|R.QueryFilterFlags.EXCLUDE_DYNAMIC|R.QueryFilterFlags.EXCLUDE_SENSORS
   const ray=new R.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0})
   function cast3(x:number,y:number,z:number,dx:number,dy:number,dz:number,far:number) {
     ray.origin.x=x;ray.origin.y=y;ray.origin.z=z
     ray.dir.x=dx;ray.dir.y=dy;ray.dir.z=dz
     return world.castRayAndGetNormal(ray,far,true,solid,undefined,capsule)
+  }
+  const footed=R.QueryFilterFlags.EXCLUDE_DYNAMIC|R.QueryFilterFlags.EXCLUDE_SENSORS,stride=.45
+  const down=new R.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0}),firm=(c:R.Collider)=>!blunt(c)
+  /** Höchster Tritt unter (x, z), höchstens `above` über und `below` unter der Höhe y. */
+  function tread(x:number,y:number,z:number,above=stride,below=.6) {
+    down.origin.x=x;down.origin.y=y+above;down.origin.z=z
+    const far=above+below,hit=world.castRay(down,far,false,footed,undefined,capsule)
+    let best=-Infinity
+    if(hit) {
+      best=y+above-hit.timeOfImpact
+      // Wandkästen reichen bis in den Dachstuhl. Liegt knapp darunter ein Dach, zählt das Dach.
+      if(blunt(hit.collider)) {
+        const roof=world.castRay(down,far,false,footed,undefined,capsule,undefined,firm)
+        if(roof && y+above-roof.timeOfImpact>best-1.1) best=y+above-roof.timeOfImpact
+      }
+    }
+    // Ferne Kacheln haben noch keine Körper; unter das Gelände geht es nie.
+    const base=ground(x,z)
+    if(base>best && base<=y+above && base>=y-below && (best<base-.25 || !hit)) best=base
+    return best
+  }
+  const soil={height:0,gx:0,gz:0,found:false}
+  /** Boden unter der Figur mit gemittelter Neigung. Am Rand trägt noch ein Fuß. */
+  function survey(x:number,y:number,z:number,above=stride,below=.6) {
+    const r=.2,mid=tread(x,y,z,above,below),e=tread(x+r,y,z,above,below),w=tread(x-r,y,z,above,below),n=tread(x,y,z-r,above,below),s=tread(x,y,z+r,above,below)
+    soil.found=true
+    if(mid>-Infinity) soil.height=mid
+    else {
+      const edge=Math.max(e,w,n,s)
+      soil.found=edge>-Infinity
+      soil.height=edge
+      soil.gx=soil.gz=0
+      return soil
+    }
+    const near=(h:number)=>Math.abs(h-mid)<.5
+    const part=(a:number,b:number)=>near(a) && near(b)?(a-b)/(2*r):near(a)?(a-mid)/r:near(b)?(mid-b)/r:0
+    soil.gx=part(e,w);soil.gz=part(s,n)
+    return soil
   }
   const label=document.querySelector<HTMLElement>('#ride')
 
@@ -210,6 +142,8 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   let mount=0,cycle=0,air=0,pace=0,spring=0,springV=0,heavy=0,stun=0,roll=-1,flip=-1,lead=1
   let climb:{t:number,time:number,from:T.Vector3,to:T.Vector3,vault:boolean}|null=null
   let offset=0,beat=0,effort=0,drawn=1,tense=0,strafe=0,lean=0,slope=0,fastFlight=0,peak=0
+  // Geglättete Neigung des Bodens: Höhengewinn je Meter nach Osten und Süden.
+  let tiltX=0,tiltZ=0,steps=0
   let goal:{x:number,z:number,speed:number}|null=null,goalFace:number|null=null,stuck=0
   const local=new T.Vector3() // geglättete Bewegung in Namis Blickrichtung: x rechts, z vorwärts
 
@@ -239,7 +173,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   }
   function settle() {
     v.set(0,0,0);velocity.set(0,0,0);local.set(0,0,0)
-    spring=springV=heavy=stun=coyote=hop=offset=pace=air=bank=lean=slope=accumulator=sliding=0
+    spring=springV=heavy=stun=tiltX=tiltZ=coyote=hop=offset=pace=air=bank=lean=slope=accumulator=sliding=0
     climb=null;roll=flip=-1;jumping=false;hops=0;grounded=true;goal=null;goalFace=faceGoal=null
     before.copy(at);p.copy(at);shown.copy(at)
     body.setTranslation(at,true)
@@ -251,7 +185,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     input.clear()
     battle.reset()
     input.view.yaw=direction=launch=mount=0
-    input.view.pitch=.16;input.view.roll=input.view.swing=0
+    input.view.pitch=.16
     at.set(x,floor(x,z)+.05,z)
     settle()
     world.step()
@@ -378,7 +312,15 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     const rate=grounded?(push<.05?44:push<now*.8?34:27):(active?17:3.2)
     const dx=wanted.x-v.x,dz=wanted.z-v.z,d=Math.hypot(dx,dz),by=Math.min(1,rate*step/Math.max(d,.0001))
     v.x+=dx*by;v.z+=dz*by
-    if(sliding>0) {v.x+=tmp2.x*step*16;v.z+=tmp2.z*step*16}
+    if(grounded) {
+      // Je steiler, desto weniger geht es hinauf; ab etwa 60 Grad rutscht Nami.
+      const g=Math.hypot(tiltX,tiltZ),brake=smooth(g,1.15,1.75)
+      if(brake>0) {
+        const nx=tiltX/g,nz=tiltZ/g,rising=Math.max(0,v.x*nx+v.z*nz)
+        v.x-=nx*rising*brake;v.z-=nz*rising*brake
+        if(sliding>0) {v.x-=nx*step*16;v.z-=nz*step*16}
+      }
+    }
     if(motion.lift) {v.y=motion.lift;motion.lift=0;grounded=false;coyote=0;jumping=false}
     if(motion.fall>0) v.y=-motion.fall
     else {
@@ -458,35 +400,38 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
   }
 
   function stepBody() {
-    const rising=v.y>.5 || jumping && v.y>0
-    if(rising || flying && !landing) controller.disableSnapToGround()
-    else if(grounded) controller.enableSnapToGround(.42)
-    else controller.enableSnapToGround(.05)
-    const asked=wanted.y*step
+    const rising=v.y>.5 || jumping && v.y>0,was=grounded,held=was && !rising && !flying
+    const asked=held?0:wanted.y*step
     wanted.multiplyScalar(step)
+    wanted.y=asked
     controller.computeColliderMovement(capsule,wanted,R.QueryFilterFlags.EXCLUDE_SENSORS)
     const delta=controller.computedMovement(),fallen=-v.y
-    at.x+=delta.x;at.y+=delta.y;at.z+=delta.z
-    // Notanker: nie unter das Gelände, auch nicht bevor eine neue Kachel in der Physik steht.
-    const base=ground(at.x,at.z),water=at.y<-.31
-    if(at.y<base-.3) at.y=base+.03
-    if(water) at.y=Math.max(at.y,-.31)
-    const was=grounded,touch=controller.computedGrounded() || water || at.y<=base+.03
-    if(v.y>0 && delta.y<asked-.004 && !touch) {v.y*=.2}
+    at.x+=delta.x;at.z+=delta.z
+    if(!held) at.y+=delta.y
+    if(asked>0 && delta.y<asked-.004) v.y*=.2
+
+    // Am Boden folgt die Höhe der Fläche, auch bergab. In der Luft zählt der Boden erst, wenn die Füße ihn erreichen.
+    const drop=Math.max(0,before.y-at.y),top=held?at.y:at.y+drop
+    survey(at.x,top,at.z,stride,held?.55:drop+.02)
+    if(held && soil.found && soil.height>before.y+stride-.02) {
+      // Ein Absatz, der zu hoch für einen Schritt ist, aber zu niedrig für die Kapsel.
+      at.x=before.x;at.z=before.z
+      survey(at.x,at.y,at.z,stride,.55)
+    }
+    const water=(!soil.found || soil.height<-.31) && at.y<(held?-.1:-.31)
+    if(water) {soil.height=-.31;soil.gx=soil.gz=0;soil.found=true}
+    const touch=soil.found && (held || at.y<=soil.height+.012)
+    if(touch && !rising) at.y=soil.height
+    else at.y=Math.max(at.y,soil.found?soil.height:-Infinity,ground(at.x,at.z))
     grounded=touch && !rising && !(flying && !landing && (launch>0 || v.y>-.4))
 
-    // Steile Wände geben keinen Halt.
-    let steep=false
-    const under=cast3(at.x,at.y+.5,at.z,0,-1,0,1.5)
-    if(under && under.normal.y<.5 && !water) {
-      steep=grounded && !flying
-      const n=Math.hypot(under.normal.x,under.normal.z)||1
-      tmp2.set(under.normal.x/n,0,under.normal.z/n)
-    }
+    const gx=grounded?soil.gx:0,gz=grounded?soil.gz:0,g=Math.hypot(gx,gz)
+    const steep=grounded && !water && g>1.75
     sliding=steep?sliding+step:0
+    if(grounded && !was) {tiltX=gx;tiltZ=gz}
+    else {tiltX=damp(tiltX,gx,18,step);tiltZ=damp(tiltZ,gz,18,step)}
     const fx=Math.sin(direction),fz=-Math.cos(direction)
-    const tilt=under && under.normal.y>.35?-(under.normal.x*fx+under.normal.z*fz)/under.normal.y:0
-    slope=damp(slope,grounded?clamp(tilt,-1.2,1.2):0,9,step)
+    slope=damp(slope,grounded?clamp(tiltX*fx+tiltZ*fz,-1.2,1.2):0,9,step)
     peak=grounded?at.y:Math.max(peak,at.y)
 
     if(grounded) {
@@ -495,7 +440,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
         else if(fallen>2) land(fallen,Math.hypot(v.x,v.z)>2.4 || wish.lengthSq()>.1)
       }
       if(flying) mode(false)
-      if(v.y<0) v.y=steep?Math.max(v.y,-9):0
+      if(v.y<0) v.y=0
       if(!rising) jumping=false
     } else if(!flying && wish.lengthSq()>.1 && v.y<6.5 && (!fight.move) && free()) {
       tmp.copy(wish).normalize()
@@ -504,8 +449,11 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
 
     velocity.subVectors(at,before).divideScalar(step)
     // Treppenstufen federn im Bild nach, statt zu springen.
-    const run=Math.hypot(at.x-before.x,at.z-before.z),jump=at.y-before.y
-    if(grounded && was) offset-=Math.sign(jump)*Math.max(0,Math.abs(jump)-run*1.05-.012)
+    // Hänge sind keine Stufen: Zum Vergleich dient die Höhe, die ihre Neigung erwarten lässt.
+    if(grounded && was) {
+      const extra=at.y-before.y-(tiltX*(at.x-before.x)+tiltZ*(at.z-before.z))
+      offset-=Math.sign(extra)*Math.max(0,Math.abs(extra)-.02)
+    }
     offset=clamp(offset*Math.exp(-step*13),-.42,.42)
     // An Wänden nicht weiter anschieben.
     if(Math.hypot(velocity.x,velocity.z)<Math.hypot(wanted.x,wanted.z)/step*.35) {v.x=mix(v.x,velocity.x,.5);v.z=mix(v.z,velocity.z,.5)}
@@ -569,6 +517,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     pace=damp(pace,flat,10,step)
     strafe=damp(strafe,Number(locked),8,step)
     cycle+=flat*step/cadence(Math.max(flat,.2)).length
+    if(grounded && pace>.3 && !climb && Math.floor(cycle*2)!==Math.floor((cycle-flat*step/cadence(Math.max(flat,.2)).length)*2)) steps++
     if(cycle>64) cycle-=64
     air=damp(air,Number(!grounded && coyote<=.04 && !climb && !flying),!grounded?22:34,step)
     mount=damp(mount,Number(flying),5.5,step)
@@ -588,29 +537,30 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
 
   // ---------- Bild ----------
   const target=figure(),layer=figure(),figureNow=figure(),trailing=figure()
-  let fade=0,fadeTime=.12,phase='',lastPose:PoseName|''='',poseWeight=0,poseBeat=0
+  let fade=0,fadeTime=.12,phase='',lastPose:PoseName|''='',poseWeight=0,poseBeat=0,poseHigh=.6
   const footing:[{lift:number,pitch:number},{lift:number,pitch:number}]=[{lift:0,pitch:0},{lift:0,pitch:0}]
   const drift={ready:false,place:new T.Vector3(),speed:new T.Vector3(),yaw:0}
   const feel:Record<typeof moods[number],number>={joy:0,fear:0,weak:0,roar:0,sad:0}
   const dragon={mood:'calm' as Mood}
 
   function plant(dt:number,w:number) {
-    const c=Math.cos(direction),s=Math.sin(direction)
+    const c=Math.cos(direction),s=Math.sin(direction),ahead=tiltX*s-tiltZ*c
     for(const n of [0,1]) {
       const q=n?1:-1,l=side(q),foot=footing[n]
-      let lift=0,pitch=0
+      let plane=0,rest=0
       if(w>.02) {
-        const x=q*figureNow[l+P.fx],z=-figureNow[l+P.fz]
-        const hit=cast3(p.x+x*c-z*s,p.y+.55,p.z+x*s+z*c,0,-1,0,1.1)
-        if(hit && hit.normal.y>.5) {
-          lift=clamp(p.y+.55-hit.timeOfImpact-p.y,-.34,.3)
-          pitch=clamp(Math.atan(-(hit.normal.x*s-hit.normal.z*c)/hit.normal.y),-.6,.6)
-        }
+        // Die Ebene des Hangs gilt sofort, nur Steine und Stufen darauf werden gedämpft.
+        const x=q*figureNow[l+P.fx],z=-figureNow[l+P.fz],wx=x*c-z*s,wz=x*s+z*c
+        plane=clamp(tiltX*wx+tiltZ*wz,-.5,.45)
+        const height=tread(p.x+wx,p.y,p.z+wz,.5,.6)
+        if(height>-Infinity) rest=clamp(height-p.y,-.5,.45)-plane
       }
-      foot.lift=damp(foot.lift,lift*w,20,dt)
-      foot.pitch=damp(foot.pitch,pitch*w,16,dt)
+      bumps[n]=damp(bumps[n],rest*w,20,dt)
+      foot.lift=plane*w+bumps[n]
+      foot.pitch=damp(foot.pitch,clamp(Math.atan(ahead),-.8,.8)*w,16,dt)
     }
   }
+  const bumps=[0,0]
 
   function compose(dt:number,t:number) {
     const a=gesture(fight,save.weapon),moving=smooth(pace,.25,1.3)
@@ -669,10 +619,10 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     }
     if(a.call>.01 && !fight.move) key='call'
     const act=stage.pose
-    if(act) {lastPose=act.name;poseBeat=act.beat}
+    if(act) {lastPose=act.name;poseBeat=act.beat;poseHigh=act.high??.6}
     poseWeight=approach(poseWeight,act?clamp(act.weight,0,1):0,dt*(act?5:3.2))
     if(poseWeight>0 && lastPose) {
-      pose(lastPose,poseBeat,layer)
+      pose(lastPose,poseBeat,layer,poseHigh)
       const w=smooth(poseWeight,0,1)
       for(let i=0;i<target.length;i++) target[i]+=(layer[i]-target[i])*w
       key=`pose ${lastPose}`
@@ -700,29 +650,26 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     plant(dt,onGround*(1-.35*smooth(pace,6,9)))
     body3d.apply(figureNow,footing,onGround)
     for(const l of limbs) {
-      l.sleeve.userData.flex.set(l.flex.angle,l.flex.twist,0,0)
-      l.knee.userData.flex.set(l.flex.ankle,0,0,0)
       wield(l.palm.quaternion,figureNow,l.s,l.forearm)
       l.seal(save.weapon,a,Math.max(smooth(mount,0,.6),1-drawn),t,smooth(tense,0,.8))
     }
-    const [m,n]=limbs
-    coat.userData.flex.set(m.flex.thigh,n.flex.thigh,m.flex.spread,n.flex.spread)
-    const falling=air*smooth(-velocity.y,2,16)
-    materials.flare.value=damp(materials.flare.value,falling+.35*mount*fastFlight+.5*Number(roll>=0)+Math.min(.7,Math.abs(a.spin)*a.drive*.6),9,dt)
-    eyes.scale.y=blink(t)*(1-.91*hurt)*(lastPose==='meditate' && poseWeight>.5?.08:1)
-    for(const {s,silk} of limbs) silk.rotation.set(.63-.5*smooth(pace,1,8)+mount*(figureNow[C.tp]+figureNow[C.pp])*.95-1.15*falling+.084*Math.cos(5*t+s)+.38*a.tuck,
-      s*.23+.14*Math.sin(3.1*t+s)-bank*.4-.5*figureNow[C.tw],.32*s-.3*figureNow[C.tw])
-    // Fahrtwind: Der Hut rutscht am Band in den Nacken, Zopf und Umhang wehen nach hinten.
-    const gale=Math.max(smooth(pace,3,9)*.5,mount*smooth(pace,6,30)),stoop=figureNow[C.tp]+figureNow[C.hp]
+    // Das Gesicht folgt dem, was Nami gerade tut.
+    const doing=(name:PoseName)=>lastPose===name?smooth(poseWeight,.2,.8):0
+    const fierce=Math.max(smooth(tense,0,1)*.65,fight.move?1:0,doing('punch')*.8,doing('kick')*.8,doing('swing')*.8,doing('block')*.7)
+    const care=doing('streicheln'),grave=doing('schlachten'),free=1-fierce
+    express(dt,t,{hurt,fierce,shout:!!fight.move || lastPose==='punch' && poseWeight>.5,speaking:api.speaking,
+      effort:Math.max(smooth(pace,5.5,8.5)*(1-mount),doing('pull'),doing('squat')*.7)*free,
+      thrill:mount*Math.max(.45*smooth(pace,5,16),smooth(pace,20,34),swoop,surge)*free,
+      fright:air*(1-mount)*smooth(-velocity.y,7,15),
+      joy:Math.max(care,doing('cheer'))*free,sad:Math.max(grave,doing('mourn')),
+      down:Math.max(care,grave,doing('mourn')*.7),
+      shut:doing('meditate')>.5 || doing('fall')>.5 && poseBeat>.8})
+    // Fahrtwind: Der Hut rutscht am Band in den Nacken. Haar, Umhang und Bänder rechnet cloth.ts.
+    const gale=Math.max(smooth(pace,3,9)*.5,mount*smooth(pace,6,30))
     hatDown=damp(hatDown,mount*smooth(pace,19,27)>.5?1:0,hatDown>.5?3.4:5,dt)
     const h=smooth(hatDown,0,1)
     hat.position.set(0,-.27*h+.12*Math.sin(Math.PI*h),.3*h+.05*Math.sin(t*13)*h*gale)
     hat.rotation.set(-1.32*h+.05*Math.sin(t*11)*h,0,.07*Math.sin(t*7.3)*h)
-    materials.gale.value=damp(materials.gale.value,gale,5,dt)
-    mantle.rotation.set(-(.1+.5*smooth(pace,2,9)*(1-mount)+mount*Math.max(-.2,.35+1.05*smooth(pace,6,26)-(figureNow[C.tp]+figureNow[C.pp])*.95)+1.1*falling)+Math.max(0,figureNow[C.tp])*.55*(1-mount)+.05*Math.sin(t*2.3),0,-bank*.16+.03*Math.sin(t*1.9))
-    for(const [i,part] of pony.entries())
-      part.rotation.set(-(i?.1:.24)-gale*(i?.2:1.02)+(i?0:Math.min(0,stoop)*-.4)+(.05+.09*gale)*Math.sin(t*(4+7*gale)-i*.9),0,
-        -bank*.16+(.04+.07*gale)*Math.sin(t*(3+5*gale)-i*.8+.7)-(i?0:.4*figureNow[C.hw]*gale))
     return a
   }
 
@@ -758,19 +705,19 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     drake.update(dt,t,{ride,beat,effort,go:Math.max(ride*smooth(pace,3,16),apart*smooth(pace,1,6)*.5),
       bank:bank*ride,climb:clamp(velocity.y*.03,-.8,.8)*ride,dive:ride*Math.max(swoop,twirl>=0?Math.sin(Math.PI*twirl)*.85:0),
       surge:surge*ride,flare,call,cast,joy,fear,weak,roar,sad,blink:blink(t*1.23+.91)*(1-.6*weak-.4*sad)*(1+.12*fear)*(1-.25*joy)})
-    materials.speed.value=smooth(pace,1,6)
   }
   const carry=figure()
 
   // ---------- Kamera ----------
-  const eye={ready:false,pivot:new T.Vector3(),open:1,distance:6,frame:0,fov:52,lift:0,wait:0,tilt:0,shift:new T.Vector3()}
+  const eye={ready:false,pivot:new T.Vector3(),open:1,distance:6,span:1,frame:0,fov:52,lift:0,wait:0,tilt:0,shift:new T.Vector3()}
   const scenePose={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52},game={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52}
   const from={eye:new T.Vector3(),spin:new T.Quaternion(),fov:52,k:1,time:1}
   const centre=new T.Vector3(),back=new T.Vector3(),arm=new T.Vector3(),rightward=new T.Vector3(),upward=new T.Vector3(),aimAt=new T.Vector3(),view=new T.Matrix4()
   const ball=new R.Ball(.2)
   let take:Shot|null=null,swap=0,lastNow=0,quake=0
   // Dünne Stämme und Pfosten schieben die Kamera nicht; das Laub blendet sich dort selbst aus.
-  const wall=(c:R.Collider)=>!(c.shapeType()===R.ShapeType.Cylinder && c.radius()<.75)
+  // Das Gelände selbst fragt die Kamera über seine Höhe ab.
+  const wall=(c:R.Collider)=>c.shapeType()!==R.ShapeType.HeightField && !(c.shapeType()===R.ShapeType.Cylinder && c.radius()<.75)
   const eaves=1.5
   const house=(c:R.Collider)=>{
     const q=c.shapeType()===R.ShapeType.Cuboid?c.halfExtents():null
@@ -782,29 +729,22 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     if(camera.aspect>=1.25) return fov
     return clamp(2*Math.atan(half*1.25/Math.max(camera.aspect,.35)*least*.92)*180/Math.PI,fov,84)
   }
-  /** Unter `from` gibt der Winkel weich nach und endet bei `from-room`. */
-  const sag=(angle:number,from:number,room:number)=>angle>from?angle:from-room*(1-Math.exp((angle-from)/room))
-  /** Gegen null, höchstens um `most` je Bild. */
-  const ease0=(a:number,rate:number,most:number,dt:number)=>a-clamp(a-damp(a,0,rate,dt),-most,most)
   const reachOut=(out:T.Vector3,yaw:number,pitch:number)=>out.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch))
-  /** Der Blick folgt allein der Maus. Nur der Standort weicht Boden, Wänden und Gegnern aus, deshalb gibt es nach oben und unten kein Ende. */
+  /** Die Kamera kreist um die Figur: Blick nach oben senkt sie, Blick nach unten hebt sie. Am Boden rutscht sie heran,
+   *  statt stehen zu bleiben, und die Figur bleibt immer im Bild. */
   function follow(dt:number) {
     const sight=input.view
     // Eine einzige ungültige Zahl würde die Kamera sonst für immer verlieren.
-    if(!Number.isFinite(sight.yaw+sight.pitch+sight.roll+sight.swing)) {sight.yaw=direction;sight.pitch=.16;sight.roll=sight.swing=0}
-    if(!Number.isFinite(eye.pivot.x+eye.pivot.y+eye.pivot.z+eye.distance+eye.lift+eye.tilt+eye.open+eye.fov+eye.shift.x+eye.shift.y+eye.shift.z)) {
+    if(!Number.isFinite(sight.yaw+sight.pitch)) {sight.yaw=direction;sight.pitch=.16}
+    if(!Number.isFinite(eye.pivot.x+eye.pivot.y+eye.pivot.z+eye.distance+eye.span+eye.lift+eye.tilt+eye.open+eye.fov+eye.shift.x+eye.shift.y+eye.shift.z)) {
       eye.ready=false;eye.distance=6;eye.fov=52
     }
     const {looked,loose}=input.state
-    // Kopfüber richtet sich das Bild auf, sobald die Hand ruht oder der Blick weit genug vom Scheitel weg ist.
-    const upright=mix(5,1.1*smooth(-Math.abs(sight.pitch),-1.15,-.6),smooth(-looked,-.32,-.12))
-    sight.roll=ease0(wrap(sight.roll),upright,3.6*dt,dt)
-    sight.swing=ease0(wrap(sight.swing),4,2.6*dt,dt)
     const ride=smooth(mount,0,1),flat=Math.hypot(velocity.x,velocity.z)
     const height=mix(1.52-.5*heavy,1.95,ride)
     if(!eye.ready) {
       eye.pivot.set(p.x,p.y+height,p.z);eye.shift.set(0,0,0)
-      eye.open=1;eye.frame=eye.lift=eye.wait=eye.tilt=0;eye.ready=true
+      eye.open=eye.span=1;eye.frame=eye.lift=eye.wait=eye.tilt=0;eye.ready=true
     }
     // Vorhalt gegen den eigenen Nachlauf: Auch bei vollem Tempo bleiben Nami und Momo in der Mitte.
     const tight=mix(17,15,ride),ahead=mix(.45,.85,ride)/tight
@@ -830,13 +770,13 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     }
     const {yaw,pitch}=sight
     reachOut(back,yaw,pitch)
-    // Schaut man in den Himmel, bleibt die Kamera hinter Nami stehen, statt unter den Boden zu wandern.
-    const clear=p.y-floor(p.x,p.z),vista=ride*smooth(clear,25,90),deep=ride*smooth(clear,5,18)
-    const low=sag(pitch,mix(.03,-.12,deep),mix(.2,.5,deep)),heaven=smooth(-pitch,.15,1.1)
-    reachOut(arm,yaw+sight.swing,low)
-    let fov=52+6*smooth(pace,5.5,9)*(1-ride)+ride*(7+12*smooth(flat,12,52)+8*surge)
+    // Nach oben kippt der Blick etwas weiter als der Arm: Die Figur rückt nach unten und gibt den Himmel frei.
+    const clear=p.y-floor(p.x,p.z),vista=ride*smooth(clear,25,90)
+    const low=pitch+.42*smooth(-pitch,.05,1.05),heaven=smooth(-pitch,.15,1.1)
+    reachOut(arm,yaw,low)
+    let fov=52+6*smooth(pace,5.5,9)*(1-ride)+ride*(7+12*smooth(flat,12,52)+8*surge)+7*heaven
     let distance=mix(5.9+.5*smooth(pace,5,9)+.6*air*smooth(Math.abs(velocity.y),6,18),8.8+vista*2.4+1.4*smooth(flat,14,46)+1.5*surge,ride)
-    distance*=1-heaven*mix(.42,.15,ride)
+    distance*=1-heaven*mix(.3,.12,ride)
     // Beide ins Bild rücken, aber nur, solange Nami das Ziel auch ansieht.
     let seen=0
     if(fighting && foe) {
@@ -886,6 +826,8 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
         short=Math.max(short,(floor(x,z)+meadow*(.35+.65*k)-mix(eye.pivot.y-.35,game.eye.y,k)-sy)/k)
       }
     }
+    // Schaut man nach oben, soll sie am Boden entlang heranrutschen und nicht wieder angehoben werden.
+    short*=1-smooth(-pitch,0,.3)
     eye.lift=damp(eye.lift,Math.min(short,5),short>eye.lift?11:2.6,dt)
     game.eye.y+=eye.lift
     // Angehoben neigt sich der Blick, damit Nami im Bild bleibt. Wer in den Himmel schaut, will das nicht.
@@ -910,30 +852,39 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     }
     // Das Gelände fragt die Höhe direkt ab, denn ferne Kacheln haben noch keine Körper. Der Schnittpunkt wird
     // zwischen zwei Proben berechnet, sonst springt die Kamera in Stufen.
-    let over=eye.pivot.y-ground(eye.pivot.x,eye.pivot.z)-.22
-    for(let i=1;i<=8;i++) {
-      const k=i/8,next=eye.pivot.y+tmp.y*length*k-ground(eye.pivot.x+tmp.x*length*k,eye.pivot.z+tmp.z*length*k)-.22
-      if(next<0) {reach=Math.min(reach,length*(k-1/8+(over>0?over/(over-next)/8:0)));break}
+    let over=eye.pivot.y-ground(eye.pivot.x,eye.pivot.z)-.3,span=1
+    for(let i=1;i<=12;i++) {
+      const k=i/12,next=eye.pivot.y+tmp.y*length*k-ground(eye.pivot.x+tmp.x*length*k,eye.pivot.z+tmp.z*length*k)-.3
+      if(next<0) {span=k-1/12+(over>0?over/(over-next)/12:0);break}
       over=next
     }
+    // Solange die Hand die Kamera führt, folgt der Abstand sofort. Sonst gleicht er Bodenwellen ruhig aus.
+    const steered=looked<.35
+    span=clamp(span,.06,1)
+    eye.span=damp(eye.span,span,span<eye.span?30:steered?14:4,dt)
     const open=clamp(reach/(length||1),.06,1)
     // Nach einem Hindernis kurz warten: Zwischen zwei Bäumen pumpt die Kamera sonst vor und zurück.
-    if(open<eye.open-.004) {eye.wait=.28;eye.open=damp(eye.open,open,22,dt)}
-    else if((eye.wait=Math.max(0,eye.wait-dt))<=0) eye.open=damp(eye.open,open,3.4,dt)
-    const room=length*eye.open,squeeze=1-smooth(room,.8,2.5)
+    if(open<eye.open-.004) {eye.wait=steered?.1:.28;eye.open=damp(eye.open,open,22,dt)}
+    else if((eye.wait=Math.max(0,eye.wait-dt))<=0) eye.open=damp(eye.open,open,steered?7:3.4,dt)
+    const room=length*Math.min(eye.open,eye.span),squeeze=1-smooth(room,.8,2.5)
     game.eye.copy(eye.pivot).addScaledVector(tmp,room)
-    if(squeeze>0) {
+    // Beim Blick nach oben ist die Nähe gewollt, erst ganz dicht am Kopf weicht sie aus.
+    const dodge=squeeze*Math.max(level,1-smooth(room,.6,1.2))
+    if(dodge>0) {
       // Mit dem Rücken zur Wand hebt sich die Kamera über den Hut, aber nicht durch die Decke.
       const above=world.castShape(game.eye,still,up,ball,0,1.05,true,solid,undefined,capsule,undefined,wall)
-      game.eye.y+=Math.min(squeeze*1.05,above?Math.max(0,above.time_of_impact-.05):1.05)
+      game.eye.y+=Math.min(dodge*1.05,above?Math.max(0,above.time_of_impact-.05):1.05)
       tilt=Math.max(tilt,.34*squeeze*level)
     }
     game.eye.y=Math.max(game.eye.y,ground(game.eye.x,game.eye.z)+.3,.2)
     // Geht es gar nicht anders, sieht man durch ihre Augen statt in den Hut.
     rig.visible=aimAt.set(p.x,p.y+1.5,p.z).distanceTo(game.eye)>.62 || !!stage.shot || from.k<1
     eye.tilt=damp(eye.tilt,tilt,9,dt)
-    const down=clamp(pitch+eye.tilt*level,-Math.PI/2,Math.PI/2)
-    game.spin.setFromEuler(gaze.set(-down,-yaw,sight.roll+bank*.17*ride*(1-heaven)))
+    let down=clamp(pitch+eye.tilt*level,-1.45,1.45)
+    // Egal wohin die Kamera ausweichen musste: Weiter als bis kurz vor den Bildrand darf die Figur nicht rutschen.
+    const apart=game.eye.distanceTo(centre),toward=Math.asin(clamp((game.eye.y-centre.y)/(apart||1),-1,1)),margin=eye.fov*Math.PI/360*.8
+    down=mix(down,clamp(down,toward-margin,toward+margin),smooth(apart,.4,1))
+    game.spin.setFromEuler(gaze.set(-down,-yaw,bank*.17*ride*(1-heaven)))
     eye.fov=damp(eye.fov,fov,5,dt)
     game.fov=eye.fov
   }
@@ -1005,9 +956,12 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     rig.rotation.set(pitchRide*mount,-direction,bank*(mount+.22*smooth(pace,4,9)*(1-mount))+spin*mount,'YXZ')
     const a=compose(dt,t)
     body3d.nami.position.y+=offset
+    drape(dt,t,velocity)
     companion(dt,t,a)
 
-    const under=floor(p.x,p.z),drop=Math.max(0,p.y-under)
+    // Auf Dächern liegt der Schatten auf dem Dach, nicht auf dem Boden darunter.
+    const land=floor(p.x,p.z),hit=flying?-Infinity:tread(p.x,p.y,p.z,.4,5.4),raised=hit>land+.12
+    const under=raised?hit:land,drop=Math.max(0,p.y-under)
     shadow.visible=drop<5 && mount<.95
     if(shadow.visible) {
       // In der Luft zeigt der Schatten, wo Nami landet.
@@ -1018,7 +972,7 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
       if(shadowBase.length===0) for(let i=0;i<points.count;i++) shadowBase.push(points.getX(i),points.getZ(i))
       for(let i=0;i<points.count;i++) {
         const x=shadowBase[i*2]*scale,z=shadowBase[i*2+1]*scale
-        points.setXYZ(i,x,floor(p.x+x,p.z+z)+(flat?.03:.035),z)
+        points.setXYZ(i,x,(raised?under+(grounded?tiltX*x+tiltZ*z:0):floor(p.x+x,p.z+z))+(flat?.03:.035),z)
       }
       points.needsUpdate=true
     }
@@ -1035,11 +989,15 @@ export async function player(scene:T.Scene,world:R.World,camera:T.PerspectiveCam
     hands:{left:limbs[0].palm,right:limbs[1].palm},
     /** false: Die eigene Waffe bleibt auf dem Rücken. */
     armed:true,
+    /** Schreibt die Regie, solange Nami spricht. */
+    speaking:false,
     /** Zum Nachmessen in lab/. */
     lens:Object.assign(eye,{camera}),
     velocity,momo:dragon,
     get flying(){return flying},
     get grounded(){return grounded},
+    /** Zählt jeden Fußaufsatz. */
+    get steps(){return steps},
     get facing(){return direction},
     get directed(){return goal!==null},
     get climbing(){return climb!==null},

@@ -2,12 +2,15 @@ import * as T from 'three/webgpu'
 import { abilities, arms, ranks } from './arms'
 import { biome } from './biomes'
 import { count, has, maxLife, type Campaign } from './campaign'
+import type { Clawds } from './clawd'
 import type { Combat } from './combat'
 import { emit, stage } from './contracts'
+import { companions } from './fauna/touch'
 import { clamp } from './geometry'
 import { journal } from './journal'
 import type { Hero } from './player'
 import { resonance } from './resonance'
+import { soundscape } from './soundscape'
 import { spirits } from './spirits'
 import { icon, skillIcons, weaponIcons } from './story/icons'
 import { tale, touch } from './story/shared'
@@ -39,12 +42,14 @@ function flag(id:string,name:string,value:boolean) {
 }
 const bar=(id:string,k:number)=>style(id,'--k',clamp(k,0,1).toFixed(3))
 
-export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Campaign,battle:Combat,notify:(text:string)=>void) {
+export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Campaign,battle:Combat,notify:(text:string)=>void,clawds:Clawds) {
   const ui=journal(story,hero,battle)
   const s=story.state,a=battle.state,p=hero.position
   const animate=spirits(scene,battle,s)
   const magic=resonance(scene,battle,s)
   const project=new T.Vector3()
+  const beasts=companions(scene,hero,battle,notify)
+  const listen=soundscape(camera,hero,battle)
 
   // ---------- Eingaben
   function weapon(step:number) {
@@ -64,8 +69,9 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
       return
     }
     if((code==='KeyM' || code==='Escape') && stage.mode!=='cinematic') {ui.open(code==='KeyM'?'karte':undefined);return}
+    if(clawds.key(code)) return
     if(stage.mode!=='free' && stage.mode!=='boss') return
-    if(code==='KeyE') {tale.prompt?.use();return}
+    if(code==='KeyE') {(tale.prompt ?? clawds.offer ?? beasts.offer)?.use();return}
     if(hero.flying) {if(code==='KeyJ' || code==='KeyK') hero.trick()}
     else if(!a.result) strikes[code]?.()
   }
@@ -162,6 +168,8 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
     const real=dt/Math.max(.05,stage.slow)
     animate(p,t)
     magic(p,t,dt)
+    beasts.update(dt)
+    listen(real)
     // Auftritt, Verwandlung und Ende eines Hüters gehören der Kamera.
     const hud=!tale.quiet && !tale.filming && !(stage.mode==='boss' && stage.shot) && stage.mode!=='title' && stage.mode!=='cinematic' && stage.mode!=='dialogue'
     flag('hud','hidden',!hud)
@@ -228,7 +236,7 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
       }
     }
     aim(real)
-    const prompt=stage.mode==='free'?tale.prompt:null
+    const prompt=stage.mode==='free'?tale.prompt ?? clawds.offer ?? beasts.offer:null
     flag('interact','hidden',!prompt)
     if(prompt) label('interact-text',prompt.text)
   }

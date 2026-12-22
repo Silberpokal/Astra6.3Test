@@ -69,8 +69,8 @@ export type Defence='hit'|'dodge'|'parry'|'immune'
 /** Kamera einer Szene. `blend`: Sekunden bis zur vollen Überblendung, 0 = harter Schnitt. */
 export type Shot={eye:Vector3,look:Vector3,fov:number,blend:number}
 /** Ganzkörperpose außerhalb des Kampfs. `beat`: 0..1 innerhalb eines Bewegungszyklus. */
-export type PoseName='kneel'|'meditate'|'punch'|'kick'|'squat'|'balance'|'pull'|'swing'|'block'|'sit'|'point'|'mourn'|'cheer'|'fall'
-export type Pose={name:PoseName,beat:number,weight:number}
+export type PoseName='kneel'|'meditate'|'punch'|'kick'|'squat'|'balance'|'pull'|'swing'|'block'|'sit'|'point'|'mourn'|'cheer'|'fall'|'streicheln'|'schlachten'
+export type Pose={name:PoseName,beat:number,weight:number,/** Griffhöhe über dem Boden in Metern, für `streicheln` und `schlachten`. */high?:number}
 export type BossView={index:number,name:string,title:string,hp:number,max:number,poise:number,
   phase:number,phases:number,cast:string,charge:number}
 export type Mode='title'|'free'|'dialogue'|'cinematic'|'training'|'boss'

@@ -128,12 +128,11 @@ export function bambooLane(k:Kit):Lane {
     id:'lane',name:'Bambusbahn',stat:'power',detail:'Im Gehen schneiden',reach:{spot:stand,radius:1.8},length:10,poles,point,drop,slice,crash,
     regrow() {for(const p of poles) if(p.state!=='up') {p.state='up';p.grow=0;p.angle=0;p.speed=0}},
     sword(on) {
-      hand??=k.scene.getObjectByName('Sleeve1')
+      hand??=k.scene.getObjectByName('Griff1')
       if(!hand) return
-      const holder=hand.children.find(o=>!o.name && o.type==='Object3D')??hand
-      if(sword.parent!==holder) holder.add(sword)
-      sword.position.set(0,-.53,-.01)
-      sword.rotation.set(1.45,0,0)
+      if(sword.parent!==hand) hand.add(sword)
+      sword.position.set(0,0,0)
+      sword.rotation.set(Math.PI,0,0)
       sword.visible=on
     },
     *train(level) {

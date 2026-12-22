@@ -18,6 +18,17 @@ Stand 22.12.2026: angeschlossen, zwanzig Arten.
 - **bauwerke, `landmarks.ts`:** falls Orte in der freien Welt stehen, bitte `export function nearLandmark(x,z,r):boolean`.
   Dort entstehen dann keine Tiere.
 
+## Überarbeitung 22.12.2026 (gilt vor dem älteren Stand unten)
+
+- 29 Arten: dazu Rotkater, Mondkatze, Glückskatze, Wolkenschaf, Zottelrind, Dorfziege, Fleckenschwein, Goldhuhn, Moosschwein.
+  `Kind.tame`: `home` lebt im Ort, `yard` auf der Weide davor. Die alten Hasen und Füchse in `life.ts` sind weg.
+- Zellen 58 m, höchstens 26 Tiere (Touch: 16).
+- Der Rumpf folgt den Füßen: `Feet.load` hebt und nickt, `Feet.heading` hält die Sohle beim Drehen fest.
+- `touch.ts`: E streichelt, B 0,8 s halten schlachtet. Welche Art was erlaubt, steht in `manners`.
+  Die Figur nutzt die Posen `streicheln` und `schlachten` mit Griffhöhe `high`.
+- Blut im Fell: Sitzwert z ab 2 in `hide.ts`. Eine leer geschlachtete Gruppe kommt bis zum Neuladen nicht wieder.
+- Tierlaute laufen über `ears` in `herds.ts`, die Stimmen stehen in `soundscape.ts`.
+
 ## Stand 22.12.2026
 
 - `fauna.ts` schließt an, `fauna/herds.ts` verteilt und steuert (Zellen 74 m, sichtbar ab etwa 104 m, Freigabe 130 m, höchstens 14 Tiere),

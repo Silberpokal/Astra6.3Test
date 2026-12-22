@@ -14,9 +14,9 @@ const buttons='[data-action],[data-key],#fly,#full'
 export function controls(canvas:HTMLCanvasElement,host:Host) {
   const keys=new Set<string>(),mouse=new Set<string>(),pad=new Set<string>()
   const fingers=new Map<number,string>()
-  /** Blick ohne Grenzen. `pitch` bleibt zwischen Himmel (-90°) und Boden (90°); wer darüber hinaus dreht, steht kopf: `roll`.
-   *  `swing` hält den Standort der Kamera fest, während der Blick über den Scheitel kippt. Beides klingt in player.ts ab. */
-  const view={yaw:0,pitch:.16,roll:0,swing:0}
+  /** Blickrichtung. Rundum frei; `pitch` endet kurz vor dem Scheitel (negativ: nach oben), damit das Bild nie kippt. */
+  const view={yaw:0,pitch:.16}
+  const highest=-1.05,lowest=1.35
   const tune={look:1,invert:false}
   const stick={x:0,y:0,id:-1,fromX:0,fromY:0}
   const wheel={sum:0,last:0}
@@ -56,18 +56,8 @@ export function controls(canvas:HTMLCanvasElement,host:Host) {
     // In Szenen und Menüs bleibt der Blick, wie er war. Sonst steht die Kamera danach irgendwo.
     if(stage.paused || stage.shot) return
     x*=tune.look;y*=tune.look*(tune.invert?-1:1)
-    // Nach dem Bildschirm drehen, nicht nach der Welt: Auch kopfüber geht rechts nach rechts.
-    const c=Math.cos(view.roll),s=Math.sin(view.roll)
-    view.yaw+=x*c+y*s
-    view.pitch+=y*c-x*s
-    const top=Math.PI/2
-    if(Math.abs(view.pitch)>top) {
-      const sky=view.pitch<0
-      view.pitch=(sky?-Math.PI:Math.PI)-view.pitch
-      view.yaw+=Math.PI
-      view.roll+=view.roll>0?-Math.PI:Math.PI
-      if(sky) view.swing+=view.swing>0?-Math.PI:Math.PI
-    }
+    view.yaw+=x
+    view.pitch=clamp(view.pitch+y,highest,lowest)
     looked=0
   }
   function press(code:string) {
