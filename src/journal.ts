@@ -5,6 +5,7 @@ import { count, has, type Campaign } from './campaign'
 import { sound } from './chimes'
 import type { Combat } from './combat'
 import { dojoSite, regions, stage } from './contracts'
+import { plugs } from './extras/plugs'
 import type { Hero } from './player'
 import { icon, skillIcons, weaponIcons } from './story/icons'
 import { tale, touch } from './story/shared'
@@ -77,6 +78,7 @@ export function journal(story:Campaign,hero:Hero,battle:Combat) {
     if(document.pointerLockElement) document.exitPointerLock()
     hero.input.clear()
     stage.paused=true
+    extend()
     panel.showModal()
     turn(next)
   }
@@ -106,6 +108,7 @@ export function journal(story:Campaign,hero:Hero,battle:Combat) {
       else if(!goal) mark(r.x,r.z,'','dim',r.color)
     })
     mark(dojoSite.x-30,40,'Blütenpass','home',0xffdfa0,-1)
+    for(const pins of plugs.pins) for(const q of pins()) mark(q.x,q.z,q.name,'pin',q.color)
     for(const g of tale.goals) mark(g.x,g.z,g.name,'goal',g.color)
     const {left,top}=spot(hero.position.x,hero.position.z)
     const me=node('i','me')
@@ -166,6 +169,19 @@ export function journal(story:Campaign,hero:Hero,battle:Combat) {
     const grow=node('p','faint',`Windhaus  ·  Kraft ${s.power}  ·  Ausdauer ${s.vigor}  ·  Sammlung ${s.focus}`)
     body.append(grid,grow)
   }
+  /** Seiten aus `extras/` bekommen beim ersten Öffnen ihren Reiter. */
+  function extend() {
+    for(const {id,name} of plugs.pages) {
+      if(tabs.some(b=>b.dataset.tab===id)) continue
+      const b=node('button','',name)
+      b.setAttribute('role','tab')
+      b.dataset.tab=id
+      b.onclick=()=>turn(id)
+      const last=tabs.findIndex(o=>o.dataset.tab==='optionen')
+      tabs[last].before(b)
+      tabs.splice(last,0,b)
+    }
+  }
   function turn(next:string) {
     tab=next
     for(const b of tabs) b.setAttribute('aria-selected',String(b.dataset.tab===tab))
@@ -175,6 +191,7 @@ export function journal(story:Campaign,hero:Hero,battle:Combat) {
     if(tab==='karte') karte()
     if(tab==='waffen') waffen()
     if(tab==='faehigkeiten') faehigkeiten()
+    plugs.pages.find(o=>o.id===tab)?.draw(body,()=>turn(tab))
   }
   for(const b of tabs) b.onclick=()=>turn(b.dataset.tab!)
   const loud=settings.querySelector<HTMLInputElement>('#volume')!

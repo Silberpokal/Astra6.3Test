@@ -10,6 +10,12 @@ einmal. Jetzt entstehen alle im Hintergrund (`src/gentle.ts`), ein Körper ersch
 - Stufenwechsel der Grafik: Der alte Bildaufbau läuft weiter, bis der neue fertig ist (`render` in `effects.ts`).
 - Ein Fehler in einem Teil hält nicht mehr das ganze Spiel an (`guard` in `main.ts`), er steht einmal in der Konsole.
 
+## Ladebildschirm (`src/loading/`, Einstieg `src/boot.ts`)
+
+- `play.ts`: Vorspiel in 2D, läuft in einem eigenen Faden (`worker.ts`), deshalb ruckelt es nicht, während die Welt entsteht. Zehn Spiele, sechs Orte, nie zweimal derselbe Anfang.
+- Fortschritt ist echt: `loading.step(k)` beim Aufbau in `main.ts`, danach fertige Shader. `reveal` zeichnet erst alles ringsum, schaut einmal im Kreis und öffnet dann.
+- `lab/vorspiel.html?spiel=turm&ort=schnee&zeit=6&stand=.5` zeigt ein Standbild. Mit `?debug` läuft es im Spiel nur mit `&vorspiel`.
+
 ## Handlung
 
 - `src/story.ts`: Stationen, Ziele, Belohnungen, Niederlage, Reisen, Musik. `Save.scene` ist die Nummer der Station.

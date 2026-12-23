@@ -383,8 +383,10 @@ export function storyline(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,sto
   let certain=false
   el('again').onclick=()=>{
     if(!certain) {certain=true;el('again').textContent='Wirklich alles von vorn?';return}
+    // Auch alles neben der Handlung beginnt von vorn, deshalb einmal neu laden und den Titel überspringen.
     story.restart()
-    leaveTitle()
+    try {sessionStorage.setItem('kazehana.gleich','1')} catch {/* dann eben mit Titelbild */}
+    location.reload()
   }
   page.addEventListener('keydown',e=>e.stopPropagation())
 
@@ -420,7 +422,12 @@ export function storyline(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,sto
     clock+=dt
     if(!started) {
       started=true
-      if(!practice) title()
+      if(!practice) {
+        title()
+        try {
+          if(sessionStorage.getItem('kazehana.gleich')) {sessionStorage.removeItem('kazehana.gleich');leaveTitle()}
+        } catch {/* gesperrter Speicher: Titelbild bleibt */}
+      }
     }
     if(stage.mode==='title') {
       // Nami von hinten, vor ihr Tor, See und Burg im Gegenlicht.

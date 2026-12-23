@@ -1,0 +1,6 @@
+#pearls{position:absolute;right:calc(var(--r) + 58px);bottom:calc(var(--b) + 74px);display:flex;align-items:center;gap:8px;font:400 21px/1 var(--serif);opacity:.72;transition:opacity .5s,transform .16s}
+#pearls.on{opacity:1;transform:scale(1.12)}
+#pearls i{width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 34% 30%,#fff,#c9fff0 34%,#5fd3c2 72%,#2f8d96);box-shadow:0 0 10px #8affe099}
+#pearls small{font-size:14px;color:#bdfbe9;min-width:2.4em;opacity:0;transition:opacity .4s}
+#pearls.on small{opacity:1}
+@media (pointer:coarse){#pearls{right:auto;left:var(--l);bottom:auto;top:calc(var(--t) + 82px);font-size:17px}}

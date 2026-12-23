@@ -5,6 +5,7 @@ import { count, has, maxLife, type Campaign } from './campaign'
 import type { Clawds } from './clawd'
 import type { Combat } from './combat'
 import { emit, stage } from './contracts'
+import { plugs } from './extras/plugs'
 import { companions } from './fauna/touch'
 import { clamp } from './geometry'
 import { journal } from './journal'
@@ -62,6 +63,7 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
     KeyX:()=>battle.use('parry'),KeyQ:()=>battle.use('call'),KeyT:()=>weapon(1),WeaponBack:()=>weapon(-1),
     Digit1:()=>battle.use('skill',0),Digit2:()=>battle.use('skill',1),Digit3:()=>battle.use('skill',2),Digit4:()=>battle.use('skill',3)
   }
+  const offered=()=>plugs.busy?plugs.offer:tale.prompt ?? clawds.offer ?? plugs.offer ?? beasts.offer
   hero.input.commands.action=code=>{
     if(ui.paused || stage.mode==='title') return
     if(tale.filming) {
@@ -69,9 +71,12 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
       return
     }
     if((code==='KeyM' || code==='Escape') && stage.mode!=='cinematic') {ui.open(code==='KeyM'?'karte':undefined);return}
+    // Läuft eine Beschäftigung (Rennen, Angeln, Foto), hat sie die Tasten zuerst.
+    if(plugs.busy && plugs.key(code)) return
     if(clawds.key(code)) return
     if(stage.mode!=='free' && stage.mode!=='boss') return
-    if(code==='KeyE') {(tale.prompt ?? clawds.offer ?? beasts.offer)?.use();return}
+    if(code==='KeyE') {offered()?.use();return}
+    if(plugs.key(code)) return
     if(hero.flying) {if(code==='KeyJ' || code==='KeyK') hero.trick()}
     else if(!a.result) strikes[code]?.()
   }
@@ -236,7 +241,7 @@ export function game(scene:T.Scene,camera:T.PerspectiveCamera,hero:Hero,story:Ca
       }
     }
     aim(real)
-    const prompt=stage.mode==='free'?tale.prompt ?? clawds.offer ?? beasts.offer:null
+    const prompt=stage.mode==='free'?offered():null
     flag('interact','hidden',!prompt)
     if(prompt) label('interact-text',prompt.text)
   }

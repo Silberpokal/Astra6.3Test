@@ -1,5 +1,5 @@
 import { biome, sanctuary, waterAt } from '../biomes'
-import { dojoSite } from '../contracts'
+import { dojoSite, emit } from '../contracts'
 import { random, tau } from '../geometry'
 import { hamlets } from '../hamlets'
 import { floor } from '../terrain'
@@ -83,6 +83,7 @@ export function camps(pack:Pack) {
         if(f.hp>0) return
         camp.dead|=1<<i
         camp.until=field.time+rest
+        if(camp.dead===(1<<camp.group.length)-1) emit('camp:clear',{x:camp.x,z:camp.z,count:camp.group.length})
       }
     }
   }

@@ -1,3 +1,4 @@
+import { ledger } from './extras/ledger'
 import { everyBoss, regions, skillNames, weaponNames } from './contracts'
 
 // Spielstand. Waffen und Schläge stehen in arms.ts, die Handlung in story.ts.
@@ -82,6 +83,7 @@ export function campaign(warn:(text:string)=>void,practice=false) {
     restart() {
       if(writable && state.scene>0) try {localStorage.setItem(`${key}.vorher`,JSON.stringify(state))} catch(e) {unavailable(e)}
       Object.assign(state,initial())
+      ledger.clear()
       found=false
       save()
     },

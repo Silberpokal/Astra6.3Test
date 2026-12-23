@@ -105,6 +105,18 @@ export type Events={
   'weapon:gained':{id:number}
   'region:enter':{id:number}
   'story:step':{id:string}
+  /** Neben der Handlung (`extras/`). `n` ist negativ beim Bezahlen. */
+  'pearl:change':{n:number,total:number}
+  'camp:clear':{x:number,z:number,count:number}
+  'race:end':{id:string,time:number,/** 0 = keine, 1 Bronze, 2 Silber, 3 Gold */medal:number}
+  'secret:open':{id:string}
+  'stray:down':{id:string}
+  'fish:caught':{id:string,size:number}
+  'dish:eaten':{id:string}
+  'quest:done':{id:string}
+  'clawd:met':{id:string}
+  'beast:met':{kind:string}
+  'day:part':{part:'morgen'|'tag'|'abend'|'nacht'}
   /** Bitte einer anderen Stelle, etwas zu tun. */
   'ask:boss':{index:number}
   'ask:training':{id:number}
